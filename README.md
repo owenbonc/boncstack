@@ -84,11 +84,14 @@ orchestrated-build/
 
 ## Install
 
-Copy the skill into your user skills folder:
+Keep a clone, and copy the skill from it into your user skills folder:
 
 ```bash
-cp -R orchestrated-build ~/.claude/skills/
+git clone https://github.com/owenbonc/orchestrator-skill ~/repos/orchestrator-skill
+rsync -a --delete ~/repos/orchestrator-skill/orchestrated-build/ ~/.claude/skills/orchestrated-build/
 ```
+
+To update, run `git -C ~/repos/orchestrator-skill pull`, then the `rsync` line again. Copy rather than link: run through a linked folder, `strip-comments.mjs`, `merge-gate.mjs` and `compact-hooks.mjs` exit without doing anything.
 
 Then ask Claude to build something ("new project", "spec this", "delegate to agents"), or invoke it directly with `/orchestrated-build`.
 
