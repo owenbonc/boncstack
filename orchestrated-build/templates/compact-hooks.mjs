@@ -1,24 +1,29 @@
 #!/usr/bin/env node
 // PreCompact and SessionStart (compact) hooks: an orchestrator session compacts within a stage instead of
 // handing over (pausing.md), so the summary is told what to keep and the resume note's live sections are put
-// back after it. The orchestrator writes the note's absolute path into .claude/resume-note; without that file,
-// and inside subagents, both do nothing. Wire it in .claude/settings.json:
-//   { "hooks": {
-//       "PreCompact": [ { "hooks": [ { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/compact-hooks.mjs" } ] } ],
-//       "SessionStart": [ { "matcher": "compact", "hooks": [ { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/compact-hooks.mjs" } ] } ] } }
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// back after it. The orchestrator writes the note's absolute path into .agents/resume-note; without that file,
+// and inside subagents, both do nothing. Wired as the orchestrated-build skill's apps/ files show.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Claude Code saves SessionStart output past 10,000 characters to a file and shows only a preview.
+// Past about 10,000 characters (Claude Code) or 2,500 tokens (Codex) a session sees only a preview.
 export const CAP = 9000;
 // The note's sections a session needs to act, most urgent first; the agent log stays in the file.
 export const LIVE = ['Step in progress', 'In flight', 'Next, in order', 'Owner decisions since the spec was agreed', 'Standing rules', 'State', 'Where things are'];
 
 export function notePath(projectDir) {
-  const pointer = path.join(projectDir, '.claude', 'resume-note');
+  const pointer = path.join(projectDir, '.agents', 'resume-note');
   if (!existsSync(pointer)) return null;
   return readFileSync(pointer, 'utf8').trim() || null;
+}
+
+/** Claude Code names the project; Codex gives only the session's directory, which may be a subfolder. */
+function projectOf(input) {
+  if (process.env.CLAUDE_PROJECT_DIR) return process.env.CLAUDE_PROJECT_DIR;
+  const cwd = input.cwd ?? process.cwd();
+  return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' }).trim();
 }
 
 export function summaryInstructions(note) {
@@ -78,11 +83,12 @@ export function run(input, projectDir) {
   return '';
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Real path, because an app may load the skill through a linked folder.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   // Always exit 0: exit 2 on PreCompact would block a compaction the session needs.
   try {
     const input = JSON.parse(readFileSync(0, 'utf8'));
-    const out = run(input, process.env.CLAUDE_PROJECT_DIR ?? input.cwd ?? process.cwd());
+    const out = run(input, projectOf(input));
     if (out) process.stdout.write(`${out}\n`);
   } catch (error) {
     process.stderr.write(`compact-hooks: ${error.message}\n`);

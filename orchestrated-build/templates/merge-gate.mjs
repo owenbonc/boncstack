@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Usage: node merge-gate.mjs <pr> <owner/repo>
 import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const REVIEW_STEPS = ['deslop', 'no-comments', 'ponytail-review'];
@@ -25,7 +26,8 @@ export function problems(pr) {
   return found;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Real path, because an app may load the skill through a linked folder.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [number, repo] = process.argv.slice(2);
   if (!number || !repo) {
     process.stderr.write('usage: node merge-gate.mjs <pr> <owner/repo>\n');

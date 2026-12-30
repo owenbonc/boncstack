@@ -1,0 +1,22 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest # the scripts run on Owen's Mac, with its bash 3.2 and BSD tools
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-save typescript@5 # strip-comments.mjs parses with the project's own copy
+      - run: node --test tests/*.test.mjs orchestrated-build/templates/*.test.mjs
+      - run: bash orchestrated-build/templates/safeguards.test.sh

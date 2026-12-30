@@ -1,6 +1,6 @@
 # orchestrator-skill
 
-My default workflow for agentic coding projects, as a Claude Code skill. The `orchestrated-build` skill makes Claude the orchestrator: it owns the spec, the contracts, the merges and the final verification, while subagents write most of the code and I make the decisions.
+My default workflow for agentic coding projects, as one skill for Claude Code, Codex or any other agent. The `orchestrated-build` skill makes the agent the orchestrator: it owns the spec, the contracts, the merges and the final verification, while subagents write most of the code and I make the decisions.
 
 ## How it works
 
@@ -60,7 +60,15 @@ Every PR gets an independent review. An ordinary change gets one pass on the rea
 
 Ask it to carry on while you sleep and it runs in sleep mode: it works what doesn't need you, merges nothing, stops every PR at green, waits out the usage limit on a timer, and logs the night in `MORNING.md`, with a plain summary on top.
 
-Each agent's model follows its task, not its role: Opus for code a non-negotiable rule guards or a design not yet settled, Sonnet for settled work that needs judgment, Haiku for work that needs none. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality first** (the default), **middle ground** or **tokens first**, named in the request or by a `Priority:` line in the project's AGENTS.md. Middle ground is quality first with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Tokens first picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
+Each agent's model follows its task, not its role. The rules name three tiers, and one file per app maps them to models:
+
+| Tier | For | Claude Code | Codex |
+|---|---|---|---|
+| Strong | code a non-negotiable rule guards, or a design not yet settled | Opus | GPT-6.3 Astra |
+| Standard | settled work that needs judgment | Sonnet | GPT-6.2 Sol |
+| Light | work that needs none | Haiku | GPT-6 Luna |
+
+The model picked in the app's model picker is the orchestrator's; the table picks the subagents' from the same provider. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality first** (the default), **middle ground** or **tokens first**, named in the request or by a `Priority:` line in the project's AGENTS.md. Middle ground is quality first with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Tokens first picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
 
 ## Layout
 
@@ -73,33 +81,37 @@ orchestrated-build/
   sleep-mode.md  working while I'm away
   receiving-review.md  checking review findings before fixing them
   testing-changes.md   testing a change to this skill before its PR
-  environment.md what the rules rely on from the app, Claude Code and the machine
-  templates/     files copied into a project: AGENTS.md, ci.yml, verify.sh,
-                 merge-gate.mjs, guard-main-checkout.mjs (each with its test),
-                 agent-setup.sh, agent and review briefs, hand-over note, module map;
-                 strip-comments.mjs, which makes the blind review's copy; and
-                 clean-worktrees.mjs (with its test), which removes merged worktrees;
-                 compact-hooks.mjs (with its test), which steer compaction;
-                 safeguards.test.sh, which tests verify.sh and strip-comments.mjs
+  environment.md which app file to read, and what holds in every app
+  apps/          one file per app: models for each tier, agents, hooks, skills, limits
+  templates/     scripts the same in every project, copied by sync-scripts.mjs:
+                 scan-secrets.sh, merge-gate.mjs, guard-main-checkout.mjs, compact-hooks.mjs;
+                 files each project adapts: verify.sh, agent-setup.sh, ci.yml, AGENTS.md;
+                 briefs, the hand-over note and the module map; and tools run from here:
+                 strip-comments.mjs (the blind review's copy), clean-worktrees.mjs
+tests/           that the rules stay neutral and each app's hooks work (not installed)
 ```
 
 ## Install
 
-Keep a clone, and copy the skill from it into your user skills folder:
+Keep one clone and link the skill from it into each app's skills folder, so they all run the same version:
 
 ```bash
 git clone https://github.com/owenbonc/orchestrator-skill ~/repos/orchestrator-skill
-rsync -a --delete ~/repos/orchestrator-skill/orchestrated-build/ ~/.claude/skills/orchestrated-build/
+mkdir -p ~/.claude/skills ~/.agents/skills
+ln -s ~/repos/orchestrator-skill/orchestrated-build ~/.claude/skills/orchestrated-build   # Claude Code
+ln -s ~/repos/orchestrator-skill/orchestrated-build ~/.agents/skills/orchestrated-build   # Codex
 ```
 
-To update, run `git -C ~/repos/orchestrator-skill pull`, then the `rsync` line again. Copy rather than link: run through a linked folder, `strip-comments.mjs`, `merge-gate.mjs` and `compact-hooks.mjs` exit without doing anything.
+If a folder of that name is already there, move it out of the skills folder first: `ln` would put the link inside it. To update every app at once, run `git -C ~/repos/orchestrator-skill pull`.
 
-Then ask Claude to build something ("new project", "spec this", "delegate to agents"), or invoke it directly with `/orchestrated-build`.
+Then ask the agent to build something ("new project", "spec this", "delegate to agents"), or invoke the skill by name.
+
+To add an app, answer the questions in `orchestrated-build/apps/other.md` in a new file beside it. To change which model fills a tier, change that app's file.
 
 ## Dependencies
 
-The skill calls other skills by name and expects them to be installed: `grilling`, `diagnosing-bugs`, `tdd` (mattpocock/skills); `ponytail` and `ponytail-review`; pstack's `poteto-mode` principles; `impeccable` and Emil Kowalski's UI skills for UI work; `thermo-nuclear-code-quality-review`; `claude-api`. Comment Sicko and deslop are bundled in `templates/`.
+The skill calls other skills by name and expects them to be installed: `grilling`, `diagnosing-bugs`, `tdd` (mattpocock/skills); `ponytail` and `ponytail-review`; pstack's `poteto-mode` principles; `impeccable` and Emil Kowalski's UI skills for UI work; `thermo-nuclear-code-quality-review`; and the provider's API skill (`claude-api`, `openai-docs`). Comment Sicko and deslop are bundled in `templates/`.
 
-In Claude Code, the plugins come from the marketplaces `DietrichGebert/ponytail`, `cursor/plugins` (pstack), `pbakaus/impeccable` and `mattpocock/skills`. For Emil's skills, run `npx skills@latest add emilkowalski/skills`. The thermo-nuclear review is the `cursor-team-kit/skills/thermo-nuclear-code-quality-review` folder of `cursor/plugins`, copied to `~/.claude/skills/`.
+The plugins come from the marketplaces `DietrichGebert/ponytail`, `cursor/plugins` (pstack), `pbakaus/impeccable` and `mattpocock/skills`. For Emil's skills, run `npx skills@latest add emilkowalski/skills`. The thermo-nuclear review is the `cursor-team-kit/skills/thermo-nuclear-code-quality-review` folder of `cursor/plugins`, copied into your app's skills folder.
 
 It is written for my setup (identity, GitHub account, Notion rules in the standing rules of `SKILL.md`), so edit those before reusing it.

@@ -3,7 +3,7 @@
 // Copies supported files from the committed branch diff into <out-dir> with its comments removed, for
 // the review's blind pass: a comment that claims what the code does anchors the reviewer on the claim.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -76,7 +76,8 @@ export function stripComments(source, fileName, findComments) {
   return null;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Real path, because an app may load the skill through a linked folder.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [base, out] = process.argv.slice(2);
   if (!base || !out) {
     process.stderr.write('usage: node strip-comments.mjs <base-ref> <out-dir>\n');
