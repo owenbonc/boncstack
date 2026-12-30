@@ -103,6 +103,7 @@ describe('main-checkout guard', () => {
       `bash -c 'cd ${main} && git merge x'`,
       `D=${main}; git -C "$D" switch main`,
       `git --work-tree=${main} --git-dir=${main}/.git restore .`,
+      `git --work-tree ${main} checkout .`,
       `true | git -c a=b -C ${main} clean -fd`,
     ]) {
       assert.equal(bash(command, beside), 2, command);
@@ -124,6 +125,9 @@ describe('main-checkout guard', () => {
       `git log > ${path.join(root, 'log.txt')}`,
       'find . -name "*.ts"',
       `git -C ${beside} commit -m x`,
+      'git fetch origin && git worktree add .claude/worktrees/x -b x origin/main',
+      'git log --grep merge',
+      'git diff main -- scripts/merge-gate.mjs',
       `cat > ${path.join(beside, 'a.txt')} <<'EOF'\ngit commit > README.md\nEOF`,
     ]) {
       assert.equal(bash(command, main), 0, command);
@@ -170,6 +174,14 @@ describe('main-checkout guard', () => {
     allows([`cd ${beside} && touch a && git add -A`, `cd ${beside} && echo x > a`, `git -C ${beside} add -A`], main);
     refuses([`cd ${beside} && rm ${main}/README.md`, `ls && cd ../app && echo x > a`], main);
     refuses([`cd src; cd ${main}; echo x > a`], beside);
+    allows(['cd src && rm a.ts && cd .. && git add -A', 'cd src && mv a.ts ../b.ts', 'cd src/deep && cp a ../../b', 'rm -rf dist; ls ..'], inside);
+    refuses(
+      [`git -C ${beside} status && git commit -am wip`, `cd ${beside} && git pull; cd -; git checkout main`, `cd ${beside} && git push; cd "$OLDPWD" && git pull`, `git -C ${beside} diff > fix.patch`],
+      main,
+    );
+    refuses([`pushd ${beside}; git pull; popd; git checkout main`, `(cd ${beside} && ls); touch a`], main);
+    allows([`(cd ${main} && ls); touch a`, `ls # later; rm ${main}/f`], beside);
+    refuses(['cd .. && git -C app pull', 'cd .. && cd app && git pull', 'cd ..; cp -r linked/src app/x'], beside);
   });
 
   it('reads through wrappers, scripts and what xargs is fed', () => {
@@ -201,6 +213,19 @@ describe('main-checkout guard', () => {
       beside,
     );
     refuses(['gh pr checkout 5', 'git bisect start', 'ls | xargs -I {} rm {}', 'patch -p1 < x.diff'], main);
+  });
+
+  it('is not fooled by quotes, comments or a continued line', () => {
+    refuses(
+      [
+        'git -c user.name="Owen Yan" -c user.email=o@example.com commit -m x',
+        'GIT_AUTHOR_NAME="Owen Yan" git commit -am x',
+        "# don't push\ngit pull\n# it's fine",
+        'git \\\n  pull',
+      ],
+      main,
+    );
+    refuses([`rm "${main}/my file.txt"`, `echo x > "${main}/my notes.txt"`, `# don't keep\nrm -rf ${main}/src\n# they're old`, "# Owen's\npkill node\n# it's gone", `\\rm ${main}/f`], beside);
   });
 
   it('allows ordinary commands in a worktree, and saving what was read elsewhere', () => {
