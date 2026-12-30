@@ -27,7 +27,7 @@ Read when `SKILL.md` sizes the request as a new project, a new phase, or several
   - `.githooks/pre-push` runs `exec scripts/verify.sh secrets`. Make both files executable and run `git config core.hooksPath .githooks`.
   - `scripts/agent-setup.sh <base-ref>` (from `templates/agent-setup.sh`): fetch, reset the worktree to the base, set the commit identity, install, link the shared `.env`. Every brief's first step runs it.
   - When the owner runs the live app from the main checkout, add the guard hook (`templates/guard-main-checkout.mjs` and its test into `scripts/`, wired in `.claude/settings.json` as its header shows). It refuses edits and branch-moving git commands there, so every session works in `.claude/worktrees/`, and `pkill` or `killall` anywhere, since a name matches the live app too.
-  - The compaction hooks (`templates/compact-hooks.mjs` and its test into `scripts/`, wired in `.claude/settings.json` as its header shows). Before a compaction they tell the summary what to keep; after it they put back the resume note's live sections and count the session's compactions (`pausing.md`). They find the note through `.claude/resume-note` and do nothing inside subagents.
+  - The compaction hooks (`templates/compact-hooks.mjs` and its test into `scripts/`, wired in `.claude/settings.json` as its header shows). Before a compaction they tell the summary what to keep; after it they put back the resume note's live sections and count the session's compactions for the note's table (`pausing.md`). They find the note through `.claude/resume-note` and do nothing inside subagents.
   - When the app reads the owner's accounts (Notion, email, an API), a `scripts/scratch-<app>.sh <port>` runs it on a fresh database with each of them faked, so agents check the UI without the owner's data. Two sessions hand-building the same fake server is the signal you waited too long.
   - `scripts/merge-gate.mjs` (from `templates/merge-gate.mjs`, tested by `templates/merge-gate.test.mjs`) is the only way a PR merges: an agent's into the phase branch, or a day-to-day change into main. It refuses until the PR body's `## Review` section fills in `- deslop:`, `- no-comments:` and `- ponytail-review:` and every CI check on the head commit passed, then merges that exact commit from outside any checkout.
   - An end-to-end suite gets a path map: each section names the source paths it covers, and `--changed <base>` runs only the sections the diff touches, or the full suite when the diff touches shared code (the run's core, its gates, the contracts) or a path no section maps. Builders iterate on `--changed`; the full suite runs before each review, before and after each fix round, and before the PR, so coverage at every gate is unchanged and a stale map costs a full run, never a miss.
@@ -43,7 +43,7 @@ Read when `SKILL.md` sizes the request as a new project, a new phase, or several
    - `scripts/verify.sh` READY
 2. Review the foundation's interfaces yourself and record what changed in the module map (`templates/modules.md`).
 3. **Write briefs as files** in the scratchpad:
-   - `common.md`, from `templates/common-brief.md`: rules, essential skills, definition of done, report format
+   - `common.md`, from `templates/common-brief.md`: rules, definition of done, report format
    - `deslop.md`, copied from `templates/deslop.md`, beside `common.md`
    - `modules.md`: contracts plus file ownership
    - one brief per agent: its task, the exact SPEC paragraphs it needs quoted (not whole sections; the agent reads more only where the excerpt is silent), the specialist skills it needs, fixtures, tests
@@ -55,20 +55,20 @@ Read when `SKILL.md` sizes the request as a new project, a new phase, or several
 - Each agent's branch becomes **its own PR into the phase branch**, so every piece gets looked at while it's small. Don't merge it silently.
   - Before opening the PR, bring the branch up to date with the phase branch, with the commit identity and messages per the standing rules.
   - Its body states what it built, its contract changes, its deviations from SPEC, how it was verified (from the agent's report, checked against the branch's diff and a fresh run), and the `## Review` lines. A report without its Deslop line goes back to the agent before review.
-- **Review each agent PR before merging**, against its brief and the SPEC paragraphs it touches, with the combined review (`SKILL.md`, Review and merge). Fix in that branch, then merge through the gate.
+- **Review each agent PR before merging**, against its brief and the SPEC paragraphs it touches, with the review its code calls for (`SKILL.md`, Review and merge). Fix in that branch, then merge.
 - Regenerate lockfiles and migrations when a merge conflicts.
 - After the agent PRs are merged, run `scripts/verify.sh` on the phase branch, then **exercise the real thing**: start the app and look at it in the built-in browser, load the extension against fixtures, run a real end-to-end path. "It compiles" is not done.
 - **List what the end-to-end harness emulates** (focus, permissions, the clock, the network, a stand-in server) and exercise each once for real, headful where it matters: a headless smoke's focus emulation hid a blocker that one headful probe found.
 
 ## Phase 5: Independent review of the whole phase against the spec
 
-- Launch one fresh Opus reviewer agent for the whole phase or slice, with no stake in the code (`templates/review-brief.md`), giving it the comment-stripped copy (`templates/strip-comments.mjs`) for its blind first pass (in tokens first, of the safety-critical files only) and nothing about the builders' claims. It runs the thermo-nuclear review and `ponytail-review`, a mutation check of the safety guards, checks every acceptance criterion in SPEC (pass, fail or unverified, with evidence), checks the safety rules, and for UI runs the impeccable audit/critique, `review-animations` and `break-ui`.
+- Launch one fresh Opus reviewer agent for the whole phase or slice, with no stake in the code (`templates/review-brief.md`), giving it the comment-stripped copy (`templates/strip-comments.mjs`) of the safety-critical files for its blind first pass and nothing about the builders' claims. It runs the thermo-nuclear review and `ponytail-review`, a mutation check of the safety guards, checks every acceptance criterion in SPEC (pass, fail or unverified, with evidence), checks the safety rules, and for UI runs the impeccable audit/critique, `review-animations` and `break-ui`.
 - Triage the findings yourself (`receiving-review.md`): confirm each against the code and drop the noise. Merge the end-to-end suite into the branch before the fix round starts, so each fix agent runs it: a fix that breaks an end-to-end check is then caught by the agent that made it, not after its merge. Route fixes by the fix rule (`SKILL.md`, Review and merge; disjoint files again, each fix agent briefed on top of `common.md` like a builder, so deslop and the Deslop report line apply) or fix small things directly. Re-run `scripts/verify.sh` and the real-artifact verification.
 
 ## Phase 6: Ship
 
 - Push and open the PR (`gh pr create`, not a draft unless asked) with a body that covers what, why, how it was verified, and what's left. Bind it to the session and offer Auto-fix (`environment.md`, Tools).
-- Merge into main only after merging main into the phase branch and re-running `scripts/verify.sh` and the real-artifact check; with no FAIL in Phase 5's criteria table and every UNVERIFIED verified or accepted by Owen; and on Owen's go-ahead, through the gate, with the `## Review` lines filled from Phase 5's review. If the phase adds migrations, back up the live data first.
+- Before merging into main (`SKILL.md`, Review and merge), merge main into the phase branch and re-run `scripts/verify.sh` and the real-artifact check. Phase 5's criteria table has no FAIL and every UNVERIFIED is verified or accepted by Owen. The gate's `## Review` lines come from Phase 5's review. If the phase adds migrations, back up the live data first.
 - Before the next phase: grill again on that phase, update SPEC.md, and repeat.
 
 ## Adopting an existing repo
