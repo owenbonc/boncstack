@@ -1,9 +1,13 @@
 # Decisions
 
-The decisions behind the skill's rules, newest first. The rules state only the current truth; this file keeps when and why. It sits outside `orchestrated-build/`, so it isn't installed or loaded with the skill. Add a line with every PR that changes a rule.
+The decisions behind the skill's rules, newest first. The rules state only the current truth; this file keeps when and why. It sits outside `boncstack/`, so it isn't installed or loaded with the skill. Add a line with every PR that changes a rule.
 
 | Date | Decision | Where the rule lives |
 |---|---|---|
+| 30 Dec 2026 | A project lists the shared scripts it takes, and the sync leaves the rest alone. Ceteris's merge gate checks that every CI job ran and its scan covers commit authors, and the first sync script would have replaced both with less. | `templates/sync-scripts.mjs`, `phases.md` Phase 2 |
+| 30 Dec 2026 | The skill is named boncstack (Owen); rows below call it orchestrated-build. | `SKILL.md` |
+| 30 Dec 2026 | Hackathons are a track, not a second skill. That skill already loaded this one's token budget, standing rules and pausing rules, so a separate copy saved nothing at a hackathon and added its own description to every other session. The track is a file read only when a request is one. | `hackathon.md`, `SKILL.md` Size the request first |
+| 30 Dec 2026 | The three priorities are named quality, efficient and budget (Owen). Rows below use the old names: quality first, middle ground and tokens first. What each one changes is the same. | `SKILL.md` Priority |
 | 30 Dec 2026 | One skill for every app and provider (Owen: "make the skill provider agnostic"). The model choice table names tiers, and `apps/` holds what differs: models, agents, hooks, skills, limits. It replaces the separate Codex edition, which differed in 15 of 26 files and still had the review and hand-over rules cut the same day. A test fails when a rule names a model. | `SKILL.md` Token budget, `environment.md`, `apps/`, `tests/apps.test.mjs` |
 | 30 Dec 2026 | A model Owen names during a build holds for that session. "Every subagent on Opus" was one session's choice, saved as a standing rule. | `SKILL.md` Token budget |
 | 30 Dec 2026 | Scripts that are the same in every project have one version here, copied by `sync-scripts.mjs` and checked by checksum in each project's `verify.sh`. Applyr's copies had drifted both ways: its scan covered `.env` values, messages, merges and more key types, and this one failed when git failed. `scan-secrets.sh` does both. | `phases.md` Phase 2, `templates/sync-scripts.mjs`, `templates/scan-secrets.sh` |

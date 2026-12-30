@@ -20,7 +20,7 @@ step() {
 }
 
 if [ "${1:-}" != secrets ]; then
-  # An edit to a shared script belongs in the orchestrated-build skill, not here.
+  # An edit to a shared script belongs in the boncstack skill, not here.
   step shared shasum -a 256 -c scripts/shared.sha256
   step typecheck pnpm typecheck
   step lint pnpm lint

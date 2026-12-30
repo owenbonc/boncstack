@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -33,6 +33,22 @@ test('an edited copy fails the checksum and is named, and nothing is written wit
   appendFileSync(path.join(dir, 'scripts', 'merge-gate.mjs'), '// local edit\n');
   assert.notEqual(run('shasum', '-a', '256', '-c', 'scripts/shared.sha256').status, 0);
   for (let i = 0; i < 2; i += 1) assert.equal(sync().stdout, 'different: scripts/merge-gate.mjs\n');
+});
+
+test("a project that takes one script keeps its own versions of the others", (t) => {
+  const { dir, sync } = project(t);
+  const gate = path.join(dir, 'scripts', 'merge-gate.mjs');
+  mkdirSync(path.dirname(gate));
+  writeFileSync(gate, '// stricter\n');
+  assert.equal(sync('--write', 'compact-hooks.mjs').status, 0);
+  for (const args of [[], ['--write']]) {
+    const { status, stdout } = sync(...args);
+    assert.equal(status, 0);
+    assert.match(stdout, /own, left alone: guard-main-checkout\.mjs, merge-gate\.mjs, scan-secrets\.sh/);
+  }
+  assert.equal(readFileSync(gate, 'utf8'), '// stricter\n');
+  assert.equal(existsSync(path.join(dir, 'scripts', 'scan-secrets.sh')), false);
+  assert.equal(sync('--write', 'no-such.mjs').status, 64);
 });
 
 test('every script runs when the skill is loaded through a linked folder', (t) => {

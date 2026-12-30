@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hook before a tool call: the owner's live app runs from the main checkout, so no session edits files or
 // moves branches there (work happens in worktrees), and no session anywhere stops processes by name.
-// Works in Claude Code and Codex, wired as the orchestrated-build skill's apps/ files show.
+// Works in Claude Code and Codex, wired as the boncstack skill's apps/ files show.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
