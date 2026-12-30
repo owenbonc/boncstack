@@ -2,70 +2,153 @@
 // Hook before a tool call: the owner's live app runs from the main checkout, so no session edits files or
 // moves branches there (work happens in worktrees), and no session anywhere stops processes by name.
 // Works in Claude Code and Codex, wired as the boncstack skill's apps/ files show.
+// A guardrail against slips, not a boundary. It reads a shell command as text and is blunt about it: one that
+// changes files is refused when it stands in the main checkout or names a path there, even when the change lands
+// elsewhere. Only a redirect is judged by its own target. A write made by a program (`python -c`, `make`, `pnpm install`), by a script on a pipe, through a
+// variable it can't resolve or by an MCP tool gets past it.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const input = JSON.parse(readFileSync(0, 'utf8'));
-const cwd = input.cwd ?? process.cwd();
-const args = input.tool_input ?? {};
+// Words that run the command after them, options and their values included.
+const WRAPPER = /^(?:(?:then|do|else|elif|if|while|until|!|\{|\w+=\S*|export|local)\s+|(?:sudo|command|env|nohup|exec|xargs|time|timeout|nice|caffeinate)\s+(?:-[ugCskI]\s+\S+\s+|(?:-\S+|\d\S*)\s+)*)/;
+const REMOVES = /^(?:rm|mv|find\s.*\s-(?:delete|exec|execdir))(?=\s|$)/;
+const WRITES = [
+  /^(?:rmdir|unlink|cp|ln|touch|mkdir|tee|truncate|chmod|chown|install|rsync|ditto|patch|apply_patch|dd|gh\s+pr\s+checkout)(?=\s|$)/,
+  /^(?:g?sed|perl|ruby)\s(?:.*\s)?-(?![MmIe])(?:\w*i|-in-place)/,
+  /^git(?:\s+(?:-[Cc]|--work-tree|--git-dir)\s+\S+|\s+-(?!(?:[Cc]|-work-tree|-git-dir)\s)\S+)*\s+(?:add|am|apply|bisect|checkout|cherry-pick|clean|commit|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash(?!\s+(?:list|show))|switch)(?=\s|$)/,
+];
 
-// A process name matches the owner's live app as well as the server a session started.
-// shortcut: reads the command as text, not as shell, so a quoted mention right after a delimiter or quote
-// (`grep "a|pkill"`) is refused too; parse the shell if rewording such commands starts to cost.
-const commandStart = String.raw`(?:^|[\n;&|(){}\`"']|\b(?:then|do|else|sudo|command|env|nohup|exec|xargs|time|timeout)\b)`;
-const prefixArgs = String.raw`(?:(?:-\S*|\d\S*|\w+=\S*)\s+)*`;
-const byName = new RegExp(`${commandStart}\\s*${prefixArgs}(?:\\S*/)?(?:pkill|killall)\\b`, 'i');
-const command = input.tool_name === 'Bash' ? (args.command ?? '') : '';
-if (byName.test(command) || (/\bpgrep\b/i.test(command) && /\bkill\b/i.test(command))) {
-  process.stderr.write(
-    "Stop only what you started, by the port it listens on: `lsof -ti tcp:<port> -sTCP:LISTEN | xargs kill`. pkill, killall and pgrep with kill can stop the owner's live app.\n",
-  );
+function refuse(message) {
+  process.stderr.write(`${message}\n`);
   process.exit(2);
 }
 
-let main;
+/** The checkout that owns this script, whichever directory the session or the command stands in. */
+function mainCheckout() {
+  const cwd = path.dirname(fileURLToPath(import.meta.url));
+  const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' });
+  return realpathSync.native(path.dirname(common.trim()));
+}
+
+/** Follows links, and takes the disk's own spelling, for as much of the path as exists. */
+function real(target) {
+  for (let head = target, rest = ''; ; rest = path.join(path.basename(head), rest), head = path.dirname(head)) {
+    try {
+      return path.join(realpathSync.native(head), rest);
+    } catch {
+      if (path.dirname(head) === head) return target;
+    }
+  }
+}
+
+/** The nearest checkout above a path decides, so a linked worktree inside the main one is not in it. */
+function ownedByMain(target, main) {
+  for (let dir = target; ; dir = path.dirname(dir)) {
+    if (dir === main) return true;
+    if (existsSync(path.join(dir, '.git')) || path.dirname(dir) === dir) return false;
+  }
+}
+
+/** Both the name (removing a link) and what it points to (writing through one). The hooks' own pointer is no part of the app. */
+const inMain = (target, main) =>
+  path.basename(target) !== '.resume-note' &&
+  (ownedByMain(path.join(real(path.dirname(target)), path.basename(target)), main) || ownedByMain(real(target), main));
+
+/** The command with nothing left to misread: no comments, no heredoc a shell doesn't read, no spaces inside quotes. */
+function plain(command) {
+  return command
+    .replace(/^(.*)<<-?\s*(['"]?)([\w.-]+)\2(.*)\n([\s\S]*?)\n\t*\3(?=\n|$)/gm, (all, before, quote, tag, after, body) =>
+      /\b(?:ba|z|da)?sh\b[^|]*$/.test(before) ? `${before}${after}\n${body}` : `${before}${after}`,
+    )
+    .replace(/\\\n|(?<![^\s;])#[^\n]*|((?:\s-\w*c|\beval|\btrap)\s+)?(?:(?<!\w)'([^']*)'|"((?:\\.|[^"\\])*)")/g, (all, script, single, double) => {
+      const text = single ?? double;
+      if (text === undefined) return ' ';
+      return script || (double && /\$\(|`/.test(text)) ? `${script ?? ''};${text};` : text.replace(/[\s;&|<>()]/g, '_');
+    })
+    // Streams and /dev/null are no files.
+    .replace(/\d*>&(?:\d|-)|(?:\d|&)?>>?\s*\/dev\/\w+/g, ' ');
+}
+
+/** The paths a shell command would change, as far as its text shows, taken in order from the folder each part stands in. */
+function shellTargets(command, cwd, main) {
+  const targets = [];
+  const names = new Set();
+  const vars = new Map([['PWD', cwd]]);
+  const outer = [];
+  let dir = cwd;
+  let last = cwd;
+  let piped = [];
+  const at = (word) =>
+    path.resolve(
+      dir,
+      word
+        .replace(/^~(?=\/|$)/, homedir())
+        .replace(/\$\{?(\w+)\}?/g, (all, name) => vars.get(name) ?? process.env[name] ?? all)
+        // From here on only the shell knows the name: the folder before it counts.
+        .replace(/[^/]*[$*?[][\s\S]*$/, '') || '.',
+    );
+  for (const [, part, end] of plain(command).matchAll(/([^\n;&|()`]*)(\|\||[\n;&|()`]|$)/g)) {
+    let text = part.trim();
+    for (const [, file] of text.matchAll(/>\|?\s*([^\s<>]+)/g)) targets.push(at(file));
+    for (const [, name, value] of text.matchAll(/(?:^|\s)(\w+)=(\S*)/g)) if (/^(?:(?:export|local)\s+)?(?:\w+=\S*\s*)+$/.test(text)) vars.set(name, value);
+    const fed = /\bxargs\b/.test(text);
+    for (let next; (next = text.replace(WRAPPER, '')) !== text; ) text = next;
+    text = text.replace(/^\\?(?:\S*\/)?(?=\w)/, '');
+    const words = text.split(/[\s=<>{}]+/).slice(1).filter(Boolean);
+    const [name] = text.split(/\s/);
+    names.add(name.toLowerCase());
+    const paths = words.filter((word) => /[/.~$*]/.test(word) && !word.startsWith('-')).map(at);
+    if (name === 'cd' || name === 'pushd') [last, dir] = [dir, words[0] === '-' || words[0] === '$OLDPWD' ? last : at(words[0] ?? '~')];
+    else if (name === 'popd') [last, dir] = [dir, last];
+    else if (REMOVES.test(text) || WRITES.some((pattern) => pattern.test(text))) {
+      const elsewhere = name === 'git' && /^git\s(?:.*\s)??(?:-C|--work-tree)[\s=]+(\S+)/.exec(text)?.[1];
+      const touched = [elsewhere ? at(elsewhere) : dir, ...paths, ...(fed ? piped : [])];
+      // Removing or moving a folder takes the main checkout along when it is somewhere inside.
+      const takes = REMOVES.test(text) && touched.slice(1).some((target) => `${main}/`.startsWith(`${real(target)}/`));
+      targets.push(...touched, ...(takes ? [main] : []));
+    }
+    piped = end === '|' ? [...piped, ...paths] : text === '' && end === '\n' ? piped : [];
+    if (end === '(') outer.push(dir);
+    if (end === ')') dir = outer.pop() ?? dir;
+  }
+  if (names.has('pkill') || names.has('killall') || (names.has('pgrep') && names.has('kill'))) {
+    refuse(
+      "Stop only what you started, by the port it listens on: `lsof -ti tcp:<port> -sTCP:LISTEN | xargs kill`. pkill, killall and pgrep with kill can stop the owner's live app.",
+    );
+  }
+  return command.includes('*** Begin Patch') ? [...targets, ...patched(command)] : targets;
+}
+
+/** Codex names its files inside the patch. A patch naming none counts as an edit where the session stands. */
+function patched(patch) {
+  const files = [...patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm)].map(([, file]) => file.trim());
+  return files.length > 0 ? files : ['.'];
+}
+
+function run() {
+  const input = JSON.parse(readFileSync(0, 'utf8'));
+  const cwd = input.cwd ?? process.cwd();
+  const args = input.tool_input ?? {};
+  const main = mainCheckout();
+  let targets = [];
+  if (input.tool_name === 'Bash' || input.tool_name === 'Monitor') targets = shellTargets(args.command ?? '', cwd, main);
+  else if (input.tool_name === 'apply_patch') targets = patched(args.command ?? '');
+  else if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
+    targets = [args.file_path ?? args.notebook_path ?? '.'];
+  }
+  if (targets.some((target) => inMain(path.resolve(cwd, target), main))) {
+    refuse(
+      `The owner's live app runs from ${main}: edit and commit in a worktree instead. Reading is fine, but not in one command with a write.`,
+    );
+  }
+}
+
+// Both apps let a call through when its hook fails, so a guard that can't tell refuses.
 try {
-  const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-    cwd,
-    encoding: 'utf8',
-  });
-  main = path.dirname(common.trim());
-} catch {
-  process.exit(0);
-}
-
-function inMain(target) {
-  const rel = path.relative(main, path.resolve(cwd, target));
-  return (
-    !rel.startsWith('..') &&
-    !path.isAbsolute(rel) &&
-    !rel.startsWith(path.join('.claude', 'worktrees'))
-  );
-}
-
-// Codex names its files inside the patch. A patch naming none counts as an edit where the session stands.
-function targets() {
-  if (input.tool_name !== 'apply_patch') return [args.file_path ?? args.notebook_path ?? ''];
-  const named = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm;
-  const files = [...(args.command ?? '').matchAll(named)].map(([, file]) => file.trim());
-  return files.length > 0 ? files : [''];
-}
-
-const editing =
-  ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch'].includes(input.tool_name) &&
-  targets().some(inMain);
-// shortcut: reads the command's own directory only, so `git -C <main> commit` from elsewhere passes; parse -C if that bites.
-const movesBranch =
-  input.tool_name === 'Bash' &&
-  inMain('.') &&
-  /\bgit\b[^;&|]*\b(commit|checkout|switch|reset|merge|rebase|pull|push|stash|restore|clean|cherry-pick|revert)\b/.test(
-    args.command ?? '',
-  );
-
-if (editing || movesBranch) {
-  process.stderr.write(
-    `The owner's live app runs from ${main}: edit and commit in a worktree instead (reading is fine).\n`,
-  );
-  process.exit(2);
+  run();
+} catch (error) {
+  refuse(`guard-main-checkout: could not check this call, so it is refused: ${error instanceof Error ? error.message : error}`);
 }

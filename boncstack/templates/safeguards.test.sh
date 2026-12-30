@@ -32,7 +32,7 @@ echo '[' > "$PERSONAL_PATTERNS"
 reject scripts/verify.sh secrets
 rm "$PERSONAL_PATTERNS" scripts/scan-secrets.sh
 reject scripts/verify.sh secrets
-# agent-setup.sh resets the tree, so it refuses the main checkout and unsaved work.
+# agent-setup.sh resets the tree, so it refuses the main checkout, unsaved work and a branch with work on it.
 reject sh "$here/agent-setup.sh" HEAD
 grep -q "not the main checkout" "$tmp/rejected"
 git worktree add -q -b linked ../linked
@@ -40,4 +40,20 @@ echo 'unsaved' > ../linked/new.txt
 (cd ../linked && reject sh "$here/agent-setup.sh" HEAD)
 grep -q "uncommitted work" "$tmp/rejected"
 test "$(cat ../linked/new.txt)" = unsaved
+git init -q --bare ../origin.git
+git remote add origin ../origin.git
+git push -q origin HEAD:main
+(cd ../linked && git add new.txt && git commit -qm unpushed && git push -q origin linked && reject sh "$here/agent-setup.sh" origin/main)
+grep -q "already has work" "$tmp/rejected"
+test "$(git -C ../linked log -1 --format=%s)" = unpushed
+# A new worktree may start from the default branch with an older or newer base: neither is work. Only the reset
+# is under test, so what follows it is stubbed.
+mkdir ../bin && printf '#!/bin/sh\n' > ../bin/pnpm && chmod +x ../bin/pnpm
+git branch phase && git worktree add -q ../ahead phase
+(cd ../ahead && git commit -q --allow-empty -m 'phase work' && git push -q origin phase)
+git commit -q --allow-empty -m 'main moved' && git push -q origin HEAD:main && git fetch -q origin
+git worktree add -q -b fresh ../fresh origin/main
+(cd ../fresh && PATH="$tmp/bin:$PATH" sh "$here/agent-setup.sh" origin/phase)
+test "$(git -C ../fresh log -1 --format=%s)" = 'phase work'
+(cd ../fresh && PATH="$tmp/bin:$PATH" sh "$here/agent-setup.sh" origin/phase)
 echo 'Safeguards passed'

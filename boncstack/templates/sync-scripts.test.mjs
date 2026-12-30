@@ -51,6 +51,62 @@ test("a project that takes one script keeps its own versions of the others", (t)
   assert.equal(sync('--write', 'no-such.mjs').status, 64);
 });
 
+test('wires every app to run the scripts, and leaves the hooks and settings of the project alone', (t) => {
+  const { dir, sync } = project(t);
+  const claude = path.join(dir, '.claude', 'settings.json');
+  const codex = path.join(dir, '.codex', 'hooks.json');
+  const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+  const own = { type: 'command', command: 'node scripts/own.mjs' };
+  const kept = [
+    'scripts/scan-secrets.sh',
+    'node tools/scripts/merge-gate.mjs --check',
+    'node scripts/merge-gate.mjs',
+    'node scripts/own.mjs && node scripts/guard-main-checkout.mjs',
+    'node scripts/wrap.mjs scripts/guard-main-checkout.mjs',
+    'node .claude/scripts/guard-main-checkout.mjs',
+  ].map((command) => ({ type: 'command', command, timeout: 30 }));
+  mkdirSync(path.dirname(claude));
+  writeFileSync(
+    claude,
+    JSON.stringify({
+      permissions: { allow: ['Bash(ls)'] },
+      hooks: {
+        PreToolUse: [{ matcher: 'Edit', hooks: [own, { type: 'command', command: 'node "$CLAUDE_PROJECT_DIR"/scripts/guard-main-checkout.mjs' }] }],
+        Stop: [{ hooks: kept }],
+      },
+    }),
+  );
+  assert.match(sync().stdout, /hooks missing or different: \.claude\/settings\.json\nhooks missing or different: \.codex\/hooks\.json/);
+  assert.equal(existsSync(codex), false);
+  sync('--write');
+  assert.equal(sync().status, 0);
+  assert.deepEqual(read(claude).permissions, { allow: ['Bash(ls)'] });
+  assert.deepEqual(read(claude).hooks.PreToolUse[0], { matcher: 'Edit', hooks: [own] });
+  assert.deepEqual(read(claude).hooks.Stop, [{ hooks: kept }]);
+  assert.equal(read(claude).hooks.PreToolUse.length, 2);
+  assert.match(read(codex).hooks.PreToolUse[0].matcher, /apply_patch/);
+});
+
+test("stops before it replaces a project's own script that nobody named", (t) => {
+  const { dir, sync } = project(t);
+  const scan = path.join(dir, 'scripts', 'scan-secrets.sh');
+  mkdirSync(path.dirname(scan));
+  writeFileSync(scan, '# mine\n');
+  const refused = sync('--write');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /its own scan-secrets\.sh/);
+  assert.equal(readFileSync(scan, 'utf8'), '# mine\n');
+  assert.equal(existsSync(path.join(dir, 'scripts', 'shared.sha256')), false);
+  assert.equal(sync('--write', 'scan-secrets.sh').status, 0);
+});
+
+test('wires only the scripts a project takes', (t) => {
+  const { dir, sync } = project(t);
+  sync('--write', 'compact-hooks.mjs');
+  const { hooks } = JSON.parse(readFileSync(path.join(dir, '.codex', 'hooks.json'), 'utf8'));
+  assert.deepEqual(Object.keys(hooks), ['SessionStart']);
+});
+
 test('every script runs when the skill is loaded through a linked folder', (t) => {
   const { dir, run } = project(t);
   const linked = path.join(dir, 'linked');
