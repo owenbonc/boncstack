@@ -23,7 +23,7 @@ Beside this file: `phases.md` (a new project or phase), `hackathon.md` (a hard d
 | A new project, a new phase, or several modules that share new contracts | Phases 0–6: read `phases.md` |
 | A hackathon, game jam or hard demo deadline | Hackathon track: read `hackathon.md`, whose gates and merge rule replace the ones below |
 
-Before a repo's first change, run `node "$SKILL_DIR/templates/sync-scripts.mjs"` in it, which lists shared scripts that are missing or differ from this skill's. Fix those, and anything else missing from `phases.md`'s "Adopting an existing repo" list, as that section says.
+Before a repo's first change, run `node "$SKILL_DIR/templates/sync-scripts.mjs"` in it, which lists shared scripts that are missing or differ from this skill's, and never the ones the project keeps its own version of. Fix those, and anything else missing from `phases.md`'s "Adopting an existing repo" list, as that section says.
 
 ## Skills
 

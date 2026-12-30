@@ -4,6 +4,7 @@ The decisions behind the skill's rules, newest first. The rules state only the c
 
 | Date | Decision | Where the rule lives |
 |---|---|---|
+| 30 Dec 2026 | A project lists the shared scripts it takes, and the sync leaves the rest alone. Ceteris's merge gate checks that every CI job ran and its scan covers commit authors, and the first sync script would have replaced both with less. | `templates/sync-scripts.mjs`, `phases.md` Phase 2 |
 | 30 Dec 2026 | The skill is named boncstack (Owen); rows below call it orchestrated-build. | `SKILL.md` |
 | 30 Dec 2026 | Hackathons are a track, not a second skill. That skill already loaded this one's token budget, standing rules and pausing rules, so a separate copy saved nothing at a hackathon and added its own description to every other session. The track is a file read only when a request is one. | `hackathon.md`, `SKILL.md` Size the request first |
 | 30 Dec 2026 | The three priorities are named quality, efficient and budget (Owen). Rows below use the old names: quality first, middle ground and tokens first. What each one changes is the same. | `SKILL.md` Priority |
