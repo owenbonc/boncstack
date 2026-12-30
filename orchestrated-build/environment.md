@@ -1,30 +1,18 @@
 # Environment
 
-What the rules rely on from the Claude desktop app, Claude Code, the plan and the machine. The rules in `SKILL.md`, `phases.md`, `pausing.md` and `sleep-mode.md` say what they need; this file says how to get it. When any of these changes, change this file and check the rules that point here.
+The rules say what to do; your app's file says how to do it there. Read the one for the app you run in before you start:
 
-## Context and usage
+| App | File |
+|---|---|
+| Claude Code, in the terminal, the Claude desktop app or the cloud | `apps/claude-code.md` |
+| Codex, in the app, the CLI or an IDE | `apps/codex.md` |
+| Anything else | `apps/other.md` |
 
-- **Reading them.** `get_usage`, one of the desktop app's session tools, reports the session's context and the plan's usage. The terminal CLI and cloud sessions lack it: estimate context from the turn count and the size of what you have read.
-- **Windows.** Current Opus, Sonnet and Haiku models have 1M-token windows. The skill's context lines are token counts, not shares of a window.
-- **Compaction.** Claude Code summarizes a session in place once it holds about 400k tokens, the default since version 2.1.334 (rolled out progressively). `/autocompact` shows or changes it, as does the "Auto-compact window" row in `/config`; cloud sessions use `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. Owen can also run `/compact` with instructions on what to keep.
-- **Compaction hooks.** A `PreCompact` hook's stdout becomes instructions for the summary, and its exit 2 blocks the compaction. A `SessionStart` hook with the `compact` matcher runs after it, and its stdout joins the context, but output past 10,000 characters is saved to a file with only a 2,000-character preview shown. Hooks also fire inside subagents, whose input then carries an `agent_id`.
-- **The usage window.** The plan's usage resets on a 5-hour window, and reaching its limit stops every running agent mid-step. A background timer's exit wakes a waiting session, so a timer that ends just after the reset resumes the work.
-- **The prompt cache.** A session's prompt cache lasts about an hour; a turn after it expires reads the history back at full price.
-- **Effort.** Opus, Sonnet and Haiku all default to `medium` in Claude Code. A subagent launched without an effort runs at the session's level when it shares the session's model, and at its own model's default otherwise.
-- **Agent tokens.** A subagent's completion notice reports its `subagent_tokens`.
+An app file answers the same questions in every app: which models fill the tiers, how to launch and message an agent and keep it in its own worktree, what a session can read about its context and usage, how compaction and the hooks work, where skills live, and how to open sessions and PRs. When an app changes, change its file and nothing else. A rule that names one app's model, tool or path belongs there too.
 
-## Sessions
+## The same everywhere
 
-- The desktop app opens a new session through Remote Control, shown as a card. With no card, the app can't open one, and it may refuse to with nobody there.
-- A background subagent reports only to the session that launched it.
-
-## Tools
-
-- **Connectors**: turned off and on with the `ccd_connectors` tools.
-- **claude.ai uploads**: a repo-backed skill's upload is a pointer to GitHub. `ListSkills` shows whether a skill has one, and sessions may list it beside the installed copy. Use the installed copy where there is one.
-- **PRs**: bound to the session with the `ccd_pr` tools, which also offer Auto-fix.
-
-## Keeping the Mac awake
-
-- `pmset -g` shows whether it sleeps. With `SleepDisabled 1` it stays up, lid closed included. With 0, `caffeinate -i -t <seconds>` keeps it up, but a closed lid still sleeps it.
-- The app's keep-awake setting holds only while a session is working, so a wait on a timer can outlast it, and `request_keep_awake` may be refused.
+- **A capability the app lacks** changes how a gate is met, never whether it is. With no subagents, do independent pieces one after another, and leave the independent review open until a fresh session or another reviewer has done it: reviewing your own work doesn't count. With no hooks, do what the hook does by hand.
+- **Something you can't read** (context, usage, an agent's tokens or model) is recorded as unknown, never guessed as a fact.
+- **Another provider** can review or build only when Owen has allowed it for that project. Never send a project's code or data to a new provider to satisfy a rule here.
+- **Keeping the Mac awake.** `pmset -g` shows whether it sleeps. With `SleepDisabled 1` it stays up, lid closed included. With 0, `caffeinate -i -t <seconds>` keeps it up, but a closed lid still sleeps it.

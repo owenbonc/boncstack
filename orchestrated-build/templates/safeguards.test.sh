@@ -23,18 +23,21 @@ node "$here/strip-comments.mjs" HEAD~1 ../review
 test "$(cat ../review/style.css)" = 'body{}'
 test ! -e ../review/link.css
 reject node "$here/strip-comments.mjs" HEAD~1 ../review
+# verify.sh is only as good as the scan it calls: a failed scan is NOT READY, a missing one too.
+mkdir scripts
+cp "$here/verify.sh" "$here/scan-secrets.sh" scripts/
 export PERSONAL_PATTERNS="$tmp/patterns"
-bash "$here/verify.sh" secrets
+scripts/verify.sh secrets
 echo '[' > "$PERSONAL_PATTERNS"
-reject bash "$here/verify.sh" secrets
-echo 'fixture-unmatched' > "$PERSONAL_PATTERNS"
-touch .env
-git add .env
-git commit -qm 'Synthetic environment file'
-reject bash "$here/verify.sh" secrets
-mkdir ../bin
-printf '%s\n' '#!/bin/sh' 'if [ "$1" = log ]; then exit 77; fi' "exec $(command -v git) \"\$@\"" > ../bin/git
-chmod +x ../bin/git
-git checkout -q HEAD~1
-PATH="$tmp/bin:$PATH" reject bash "$here/verify.sh" secrets
+reject scripts/verify.sh secrets
+rm "$PERSONAL_PATTERNS" scripts/scan-secrets.sh
+reject scripts/verify.sh secrets
+# agent-setup.sh resets the tree, so it refuses the main checkout and unsaved work.
+reject sh "$here/agent-setup.sh" HEAD
+grep -q "not the main checkout" "$tmp/rejected"
+git worktree add -q -b linked ../linked
+echo 'unsaved' > ../linked/new.txt
+(cd ../linked && reject sh "$here/agent-setup.sh" HEAD)
+grep -q "uncommitted work" "$tmp/rejected"
+test "$(cat ../linked/new.txt)" = unsaved
 echo 'Safeguards passed'

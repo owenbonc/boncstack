@@ -21,7 +21,7 @@ Never add "unless it matters": a nuance clause reopens the rule. Write a real ex
 
 Before any full run:
 
-1. One fresh subagent per sample, on the model that will really read the rule (Opus for the orchestrator's, Sonnet for a builder's), given the context the rule lives in (the whole `SKILL.md` or brief, not the rule alone) and a task that tempts the failure.
+1. One fresh subagent per sample, on the model that will really read the rule (Strong for the orchestrator's, Standard for a builder's, in each app the rule is for), given the context the rule lives in (the whole `SKILL.md` or brief, not the rule alone) and a task that tempts the failure.
 2. Always run a control without the change. If the control doesn't fail, there is nothing to fix: stop.
 3. At least five samples per variant; one sample lies.
 4. Read every flagged answer yourself: a quoted counter-example looks like a hit to a script.

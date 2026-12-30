@@ -14,8 +14,8 @@ function project(noteText) {
   const dir = mkdtempSync(path.join(tmpdir(), 'compact-hooks-'));
   const note = path.join(dir, 'notes', 'RESUME.md');
   mkdirSync(path.dirname(note));
-  mkdirSync(path.join(dir, '.claude'));
-  writeFileSync(path.join(dir, '.claude', 'resume-note'), `${note}\n`);
+  mkdirSync(path.join(dir, '.agents'));
+  writeFileSync(path.join(dir, '.agents', 'resume-note'), `${note}\n`);
   if (noteText !== undefined) writeFileSync(note, noteText);
   return { dir, note };
 }
@@ -115,4 +115,14 @@ test('as a hook process it exits 0 and prints only on its events, even on bad in
   const call = (stdin) => execFileSync('node', [script], { input: stdin, env, encoding: 'utf8' });
   assert.match(call(JSON.stringify({ hook_event_name: 'PreCompact' })), /resume note/);
   assert.equal(call('not json'), '');
+});
+
+test('finds the project from a subfolder when the app names none, as in Codex', () => {
+  const { dir } = project(NOTE);
+  execFileSync('git', ['init', '-q', dir]);
+  const sub = path.join(dir, 'src');
+  mkdirSync(sub);
+  const { CLAUDE_PROJECT_DIR, ...env } = process.env;
+  const out = execFileSync('node', [script], { input: JSON.stringify(compact('s1', { cwd: sub })), env, encoding: 'utf8' });
+  assert.match(out, /suspect the token refresh/);
 });

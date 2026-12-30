@@ -1,0 +1,289 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const scanner = fileURLToPath(new URL('./scan-secrets.sh', import.meta.url));
+// Built at run time, so this file's own history holds no key-shaped string.
+const NOTION = `ntn_${'A1b2C3d4E5'.repeat(5)}`;
+const NOTION_LEGACY = `secret_${'Z9y8X7w6V5'.repeat(5)}`;
+const GITHUB_PAT = `github_pat_${'Q1w2E3r4T5'.repeat(6)}`;
+const APP_PASSWORD = 'abcd efgh ijkl mnop';
+const SPECIALS = 'a.b*c+d?e(f)g[h]i{j}k|l^m$n\\o';
+
+let repo = '';
+afterEach(() => repo && rmSync(repo, { recursive: true, force: true }));
+
+const git = (...args) =>
+  execFileSync('git', [
+    '-C',
+    repo,
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.com',
+    '-c',
+    'commit.gpgsign=false',
+    '-c',
+    'core.hooksPath=/dev/null',
+    ...args,
+  ]);
+
+function repoWith(files, env = '', message = 'Synthetic commit') {
+  repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'scan-')));
+  git('init', '-q');
+  for (const [name, text] of Object.entries({ 'README.md': 'A synthetic repo\n', ...files })) {
+    mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
+    writeFileSync(path.join(repo, name), text);
+  }
+  git('add', '-A');
+  git('commit', '-q', '-m', message);
+  writeFileSync(path.join(repo, '.env'), env);
+}
+
+function scan(env = {}) {
+  const run = spawnSync('bash', [scanner], {
+    cwd: repo,
+    env: { ...process.env, PERSONAL_PATTERNS: path.join(repo, 'no-patterns'), ...env },
+    encoding: 'utf8',
+  });
+  return { passed: run.status === 0, output: `${run.stdout}${run.stderr}` };
+}
+
+describe('scan-secrets.sh', () => {
+  it('passes a history holding no secret, though .env holds values', () => {
+    repoWith(
+      { 'docs/notion.md': 'A Notion token starts with ntn_ or, older, secret_.\nREAL=1\n' },
+      `NOTION_TOKEN=${NOTION}\nAUTO_APPLY_REAL=1\nGMAIL_APP_PASSWORD="${APP_PASSWORD}"\n`,
+    );
+
+    assert.equal(scan().passed, true);
+  });
+
+  for (const [label, token] of [
+    ['a Notion token', NOTION],
+    ['a legacy Notion token', NOTION_LEGACY],
+    ['a GitHub token', GITHUB_PAT],
+  ]) {
+    it(`fails on ${label} in history, naming the path and never the token`, () => {
+      repoWith({ 'src/notion.ts': `const token = '${token}';\n` });
+
+      const { passed, output } = scan();
+
+      assert.equal(passed, false);
+      assert.ok(output.includes('src/notion.ts'), output);
+      assert.ok(!output.includes(token));
+    });
+  }
+
+  it('fails on a secret .env value in history, naming the path and the key and never the value', () => {
+    repoWith(
+      {
+        'config/mail.txt': `app password: ${APP_PASSWORD}\n`,
+        'config/token.txt': `token ${SPECIALS} end\n`,
+      },
+      `GMAIL_APP_PASSWORD="${APP_PASSWORD}"\nexport EXTENSION_TOKEN='${SPECIALS}'\n`,
+    );
+
+    const { passed, output } = scan();
+
+    assert.equal(passed, false);
+    assert.ok(output.includes('config/mail.txt (the value of GMAIL_APP_PASSWORD)'), output);
+    assert.ok(output.includes('config/token.txt (the value of EXTENSION_TOKEN)'), output);
+    assert.ok(!output.includes(APP_PASSWORD));
+    assert.ok(!output.includes('efgh'));
+    assert.ok(!output.includes(SPECIALS));
+  });
+
+  it('matches a .env value as its own text, and skips one too short to mean anything', () => {
+    repoWith(
+      { 'config/near.txt': `token ${SPECIALS.replace('.', 'X')} end\nkey abc123 x\n` },
+      `EXTENSION_TOKEN=${SPECIALS}\nNOTION_TOKEN=abc123\n`,
+    );
+
+    assert.equal(scan().passed, true);
+  });
+
+  it('passes a value the history names when its key marks no secret', () => {
+    repoWith(
+      {
+        'apps/web/lib/setup.test.ts': "claudeCodeBin: () => '/usr/local/bin/claude',\n",
+        'docs/mail.md': 'Alerts go to someone@example.com.\n',
+      },
+      'CLAUDE_CODE_BIN=/usr/local/bin/claude\nGMAIL_USER=someone@example.com\n',
+    );
+
+    assert.equal(scan().passed, true);
+  });
+
+  for (const [label, key, token] of [
+    ['a .env token', 'EXTENSION_TOKEN', 'synthetic-extension-token-value'],
+    ['a key-shaped token', null, NOTION],
+  ]) {
+    it(`fails on ${label} in a commit message, naming the commit and never the token`, () => {
+      repoWith({}, key ? `${key}=${token}\n` : '', `Set the token to ${token}`);
+      const commit = git('rev-parse', '--short', 'HEAD').toString().trim();
+
+      const { passed, output } = scan();
+
+      assert.equal(passed, false);
+      assert.ok(output.includes(`commit ${commit}${key ? ` (the value of ${key})` : ''}`), output);
+      assert.ok(!output.includes(token));
+    });
+  }
+
+  for (const [key, value] of [
+    ['GMAIL_PASS', 'synthetic-pass-value'],
+    ['TRACKR_AUTH', 'synthetic-auth-value'],
+  ]) {
+    it(`fails on the value of ${key}, a key naming a pass or auth`, () => {
+      repoWith({ 'config/login.txt': `login ${value}\n` }, `${key}=${value}\n`);
+
+      const { passed, output } = scan();
+
+      assert.equal(passed, false);
+      assert.ok(output.includes(`config/login.txt (the value of ${key})`), output);
+      assert.ok(!output.includes(value));
+    });
+  }
+
+  for (const [label, token, named] of [
+    ['a .env token', 'synthetic-merge-token-value', 'f.txt (the value of EXTENSION_TOKEN)'],
+    ['a key-shaped token', NOTION, 'f.txt'],
+  ]) {
+    it(`fails on ${label} added in a merge’s conflict resolution, naming the path`, () => {
+      repoWith({ 'f.txt': 'base\n' }, 'EXTENSION_TOKEN=synthetic-merge-token-value\n');
+      git('checkout', '-q', '-b', 'side');
+      writeFileSync(path.join(repo, 'f.txt'), 'side\n');
+      git('commit', '-q', '-am', 'Side');
+      git('checkout', '-q', '-');
+      writeFileSync(path.join(repo, 'f.txt'), 'main\n');
+      git('commit', '-q', '-am', 'Main');
+      assert.throws(() => git('merge', '-q', 'side'));
+      writeFileSync(path.join(repo, 'f.txt'), `resolved ${token}\n`);
+      git('commit', '-q', '-am', 'Merge side');
+
+      const { passed, output } = scan();
+
+      assert.equal(passed, false);
+      assert.ok(output.split('\n').map((line) => line.trim()).includes(named), output);
+      assert.ok(!output.includes(token));
+    });
+  }
+
+  it('fails on a token in an annotated tag’s message, naming the tag', () => {
+    repoWith({}, 'EXTENSION_TOKEN=synthetic-tag-token-value\n');
+    git('tag', '-a', 'v1', '-m', 'The token is synthetic-tag-token-value');
+
+    const { passed, output } = scan();
+
+    assert.equal(passed, false);
+    assert.ok(output.includes('tag v1 (the value of EXTENSION_TOKEN)'), output);
+    assert.ok(!output.includes('synthetic-tag-token-value'));
+  });
+
+  it('fails when node is missing, never skipping the values', () => {
+    repoWith(
+      { 'notes.txt': 'synthetic-extension-token-value\n' },
+      'EXTENSION_TOKEN=synthetic-extension-token-value\n',
+    );
+    const bin = path.join(repo, 'no-node');
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, 'node'), '#!/bin/sh\nexit 127\n');
+    chmodSync(path.join(bin, 'node'), 0o755);
+
+    const { passed, output } = scan({ PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+
+    assert.equal(passed, false);
+    assert.ok(output.includes("couldn't read .env's values"), output);
+  });
+
+  it('fails when .env exists but is no file it can read', () => {
+    repoWith({ 'notes.txt': 'nothing\n' });
+    rmSync(path.join(repo, '.env'));
+    mkdirSync(path.join(repo, '.env'));
+
+    const { passed, output } = scan();
+
+    assert.equal(passed, false);
+    assert.ok(output.includes("couldn't read .env's values"), output);
+  });
+
+  it('fails on one line of a multi-line value, naming the key', () => {
+    repoWith(
+      { 'keys/part.txt': 'pasted line-two-of-the-key here\n' },
+      'PRIVATE_KEY="line-one-of-the-key\nline-two-of-the-key"\n',
+    );
+
+    const { passed, output } = scan();
+
+    assert.equal(passed, false);
+    assert.ok(output.includes('keys/part.txt (the value of PRIVATE_KEY)'), output);
+    assert.ok(!output.includes('line-two'));
+  });
+
+  it('passes a Notion data source id that the spec names, and fails the token beside it', () => {
+    const id = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    const token = 'synthetic-extension-token-value';
+    repoWith(
+      { 'SPEC.md': `The tracker's data source is \`${id}\`.\n` },
+      `NOTION_APPLICATIONS_DS=${id}\nEXTENSION_TOKEN=${token}\n`,
+    );
+    assert.equal(scan().passed, true);
+
+    rmSync(repo, { recursive: true, force: true });
+    repoWith(
+      { 'SPEC.md': `The tracker's data source is \`${id}\`.\n`, 'notes.txt': `${token}\n` },
+      `NOTION_APPLICATIONS_DS=${id}\nEXTENSION_TOKEN=${token}\n`,
+    );
+    const { passed, output } = scan();
+    assert.equal(passed, false);
+    assert.ok(output.includes('notes.txt (the value of EXTENSION_TOKEN)'), output);
+    assert.ok(!output.includes('SPEC.md'));
+  });
+
+  it('fails when any of its git reads fails', () => {
+    repoWith({});
+    const bin = path.join(repo, 'broken-git');
+    mkdirSync(bin);
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    const PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+    for (const read of ['log*--cc', 'log*%B', 'log*--name-only', 'for-each-ref', 'no-such-read']) {
+      writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase "$*" in ${read}*) exit 77;; esac\nexec ${real} "$@"\n`);
+      chmodSync(path.join(bin, 'git'), 0o755);
+      assert.equal(scan({ PATH }).passed, read === 'no-such-read', read);
+    }
+  });
+
+  it('fails on broken owner patterns', () => {
+    repoWith({});
+    const patterns = path.join(repo, 'patterns');
+    writeFileSync(patterns, '[\n');
+    assert.equal(scan({ PERSONAL_PATTERNS: patterns }).passed, false);
+  });
+
+  it('fails on the owner\u2019s own details and on a committed .env, naming the path', () => {
+    repoWith({ 'app/.env': 'X=1\n', 'app/.env.example': 'X=\n' });
+    const committed = scan();
+    assert.equal(committed.passed, false);
+    assert.ok(committed.output.includes('app/.env') && !committed.output.includes('.env.example'));
+    rmSync(repo, { recursive: true, force: true });
+
+    repoWith({ 'cv.txt': 'Call 555-0100\n' });
+    const patterns = path.join(repo, 'patterns');
+    writeFileSync(patterns, '# phone\n555-01[0-9]+\n');
+
+    const { passed, output } = scan({ PERSONAL_PATTERNS: patterns });
+
+    assert.equal(passed, false);
+    assert.ok(output.includes('cv.txt') && !output.includes('555'), output);
+  });
+
+  it('fails outside a repository', () => {
+    repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'scan-')));
+    assert.equal(scan().passed, false);
+  });
+});

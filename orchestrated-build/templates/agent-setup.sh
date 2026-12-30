@@ -2,7 +2,17 @@
 # Run it once, first: the reset discards anything already on this branch.
 set -eu
 base="${1:?usage: scripts/agent-setup.sh <base-ref>, e.g. origin/phase-2}"
-main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+main="$(dirname "$common")"
+# The reset would discard the owner's live checkout, or work an earlier agent left uncommitted.
+if [ "$(git rev-parse --absolute-git-dir)" = "$common" ]; then
+  echo 'Run this in a linked worktree, not the main checkout.' >&2
+  exit 1
+fi
+if [ -n "$(git status --porcelain)" ]; then
+  echo 'This worktree has uncommitted work: commit it or move it first.' >&2
+  exit 1
+fi
 
 git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch -q origin
 git reset -q --hard "$base"
