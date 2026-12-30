@@ -94,6 +94,12 @@ test('a missing note says to rebuild from git instead of failing', () => {
   assert.match(run(compact('s1'), dir), /missing: rebuild the state from git/);
 });
 
+test('puts the note back when the count is unreadable', () => {
+  const { dir, note } = project(NOTE);
+  writeFileSync(`${note}.compactions.json`, 'not json');
+  assert.match(run(compact('s1'), dir), /Merge auth/);
+});
+
 test('stays under the cap with a long note, dropping the least urgent sections first', () => {
   const long = NOTE.replace('## Standing rules\n', `## Standing rules\n${'- rule\n'.repeat(3000)}`);
   const { dir } = project(long);

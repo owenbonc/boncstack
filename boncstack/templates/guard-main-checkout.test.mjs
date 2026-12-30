@@ -65,6 +65,7 @@ describe('main-checkout guard', () => {
   it('lets a session in the main checkout point at its resume note', () => {
     assert.equal(edit(path.join(main, '.resume-note')), 0);
     assert.equal(bash('echo /notes/RESUME-x.md > .resume-note', main), 0);
+    assert.equal(bash('echo x > .resume-note.md', main), 2);
   });
 
   it('refuses a folder that only looks like a worktree', () => {
@@ -166,8 +167,9 @@ describe('main-checkout guard', () => {
   });
 
   it('keeps track of the folder it stands in', () => {
-    refuses([`cd ${beside} && ls; cd - && rm README.md`, `pushd ${beside}; git pull; popd; git checkout main`, `(cd ${beside}); touch a`], main);
-    allows([`pushd ${main} && ls; popd && git commit -m x`, `(cd ${main} && ls); touch a`], beside);
+    allows([`cd ${beside} && touch a && git add -A`, `cd ${beside} && echo x > a`, `git -C ${beside} add -A`], main);
+    refuses([`cd ${beside} && rm ${main}/README.md`, `ls && cd ../app && echo x > a`], main);
+    refuses([`cd src; cd ${main}; echo x > a`], beside);
   });
 
   it('reads through wrappers, scripts and what xargs is fed', () => {
@@ -201,7 +203,7 @@ describe('main-checkout guard', () => {
     refuses(['gh pr checkout 5', 'git bisect start', 'ls | xargs -I {} rm {}', 'patch -p1 < x.diff'], main);
   });
 
-  it('takes only paths for paths', () => {
+  it('allows ordinary commands in a worktree, and saving what was read elsewhere', () => {
     const file = path.join(beside, 'README.md');
     allows(
       [
@@ -215,12 +217,14 @@ describe('main-checkout guard', () => {
         `tee ${beside}/x < README.md`,
         `find ${beside} -name '*.bak' | grep -v x | xargs rm`,
         `echo x > ${beside}/$(date +%s).log`,
-        'echo x > /dev/stderr',
-        `cat <<< "a > b"`,
+        `git commit -m "Read ${main}/README.md first"`,
+        `cat > notes.md <<'EOF'\nThe app is in ${main}\nEOF`,
+        `cat ${main}/README.md > README.md`,
         `cd ${beside} && apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: README.md\n*** End Patch\nEOF`,
       ],
-      main,
+      beside,
     );
+    allows(['echo x > /dev/stderr', `cat <<< "a > b"`, `git diff > ${root}/x.diff`], main);
   });
 
   it('refuses stopping processes by name from anywhere, and allows stopping one by its port', () => {

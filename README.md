@@ -109,6 +109,8 @@ done
 
 If a `boncstack` or `icm-architect` folder is already there, move it out of the skills folder first, or `ln` fails or links to the wrong place. Move out `orchestrated-build` and `hackathon-build` too, which this skill replaces. To update every app at once, run `git -C ~/repos/boncstack pull`.
 
+Codex shows skills by name only, so tell it when to use them. Keep one global instructions file for every app, `~/.agents/AGENTS.md`, and point each app at it: `ln -s ~/.agents/AGENTS.md ~/.codex/AGENTS.md`, and the line `@~/.agents/AGENTS.md` in `~/.claude/CLAUDE.md`.
+
 Then ask the agent to build something ("new project", "spec this", "delegate to agents"), or invoke the skill by name.
 
 To add an app, answer the questions in `boncstack/apps/other.md` in a new file beside it. To change which model fills a tier, change that app's file.

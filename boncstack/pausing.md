@@ -24,14 +24,14 @@ Before the limit, not at it, when usage or context runs low or the owner says to
 
 1. Finish the current step or back out of it, and start nothing new.
 2. Ask each running agent to commit its finished work and write a progress section into its report (done, in progress with what's left, not started).
-3. Commit your own uncommitted edits; a broken tree goes in a `wip:` commit that says so in one line. Push nothing new just to pause.
+3. Commit your own uncommitted edits; a broken tree goes in a `wip:` commit that says so in one line. Push the branch, so the work outlives this machine.
 4. Bring the resume note up to date, so that another app could carry on from it, then tell the owner where it is and the first step on resume.
 
 ## Pick up from a note
 
 The note may come from another app. You have its folder and the repo, not its conversation, its memory or its agents.
 
-1. **Find it.** `.resume-note` at the root of your checkout names it. Otherwise take the `RESUME-*.md` updated last in the notes folder AGENTS.md names whose Status is open. With several open, list them with their dates and ask which. With none, rebuild the state (step 3) and write one before you change anything.
+1. **Find it.** `.resume-note` at the root of your checkout names it, unless that note is finished or about other work. Otherwise take the `RESUME-*.md` updated last in the notes folder AGENTS.md names that isn't marked finished. When several could be meant, list them with their dates and ask which. With none, rebuild the state (step 3) and write one before you change anything.
 2. Read the note and every file it names.
 3. Rebuild the state from git and GitHub, not memory: `git fetch`, `git worktree list`, each branch's log and status, open PRs and their CI. They are right about what happened, the note about what was decided.
 4. Its agents belong to the session that launched them. Unless one is plainly still writing, treat it as stopped and start a fresh one in its worktree, without the setup step.
