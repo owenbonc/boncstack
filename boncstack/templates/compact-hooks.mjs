@@ -2,7 +2,7 @@
 // PreCompact and SessionStart (compact) hooks: an orchestrator session compacts within a stage instead of
 // handing over (pausing.md), so the summary is told what to keep and the resume note's live sections are put
 // back after it. The orchestrator writes the note's absolute path into .agents/resume-note; without that file,
-// and inside subagents, both do nothing. Wired as the orchestrated-build skill's apps/ files show.
+// and inside subagents, both do nothing. Wired as the boncstack skill's apps/ files show.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -28,7 +28,7 @@ function projectOf(input) {
 
 export function summaryInstructions(note) {
   return [
-    `This session follows the orchestrated-build skill; its resume note is ${note}.`,
+    `This session follows the boncstack skill; its resume note is ${note}.`,
     'Keep word for word: the Priority, the stage, every In flight row (agent id, worktree, branch, report file), the Step in progress, owner decisions not yet in SPEC, and the next step.',
     'Drop file contents that can be read again.',
   ].join('\n');
@@ -62,7 +62,7 @@ export function liveSections(text, room) {
 
 export function afterCompaction(note, count) {
   const lines = [`This session has compacted ${count} time${count === 1 ? '' : 's'} (pausing.md, After a compaction).`];
-  lines.push('If the orchestrated-build rules are no longer in your context, invoke the skill again. Check the summary against git before building on it.');
+  lines.push('If the boncstack rules are no longer in your context, invoke the skill again. Check the summary against git before building on it.');
   if (!existsSync(note)) {
     lines.push(`The resume note ${note} is missing: rebuild the state from git and GitHub (pausing.md, Pick up), then write the note again.`);
     return lines.join('\n');

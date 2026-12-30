@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const skill = fileURLToPath(new URL('../orchestrated-build/', import.meta.url));
+const skill = fileURLToPath(new URL('../boncstack/', import.meta.url));
 const read = (file) => readFileSync(path.join(skill, file), 'utf8');
 const files = readdirSync(skill, { recursive: true }).filter((file) => file.endsWith('.md'));
 

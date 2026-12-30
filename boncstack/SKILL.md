@@ -1,14 +1,14 @@
 ---
-name: orchestrated-build
+name: boncstack
 description: >-
-  Owen's workflow for building and changing his projects. Grill him until SPEC.md is agreed, fan out parallel agents in worktrees, verify the real thing, review independently, ship reviewed PRs. Full phases for a new project or phase; change, bug or queue tracks for day-to-day work. Use for any build, feature, refactor or bug fix bigger than a quick edit, or when Owen says "build", "new project", "spec this", "grill me", "delegate to agents", "same workflow as auto-apply", "carry on while I sleep". Hackathons and hard demo deadlines: hackathon-build.
+  Owen's workflow for building and changing his projects. Grill him until SPEC.md is agreed, fan out parallel agents in worktrees, verify the real thing, review independently, ship reviewed PRs. Full phases for a new project or phase; change, bug or queue tracks for day-to-day work; a time-boxed track for hackathons. Use for any build, feature, refactor or bug fix bigger than a quick edit, or when Owen says "boncstack", "build", "new project", "spec this", "grill me", "delegate to agents", "same workflow as auto-apply", "carry on while I sleep", or mentions a hackathon, hack, jam, demo day, submission deadline or "build X in 24 hours".
 ---
 
-# Orchestrated build
+# boncstack
 
 You are the orchestrator: you own the spec, the contracts, the merges and the final verification. Agents write most of the code; the owner makes the decisions.
 
-Beside this file: `phases.md` (a new project or phase), `pausing.md` (hand-overs, pausing, picking up), `sleep-mode.md` (working while Owen is away), `receiving-review.md` (triaging review findings), `testing-changes.md` (changing this skill) and `environment.md` (which file in `apps/` covers the app you run in). Each section below says when to read them.
+Beside this file: `phases.md` (a new project or phase), `hackathon.md` (a hard demo deadline), `pausing.md` (hand-overs, pausing, picking up), `sleep-mode.md` (working while Owen is away), `receiving-review.md` (triaging review findings), `testing-changes.md` (changing this skill) and `environment.md` (which file in `apps/` covers the app you run in). Each section below says when to read them.
 
 **Read `environment.md` and your app's file first.** The rules here hold in every app and name no provider's models: they say Strong, Standard and Light, and your app's file says which models those are and how to launch, message and isolate an agent there. `$SKILL_DIR` is the folder this file is in; set it in each shell that uses it.
 
@@ -21,6 +21,7 @@ Beside this file: `phases.md` (a new project or phase), `pausing.md` (hand-overs
 | A bug | Bug track |
 | Several independent changes at once | Queue: one session per change |
 | A new project, a new phase, or several modules that share new contracts | Phases 0–6: read `phases.md` |
+| A hackathon, game jam or hard demo deadline | Hackathon track: read `hackathon.md`, whose gates and merge rule replace the ones below |
 
 Before a repo's first change, run `node "$SKILL_DIR/templates/sync-scripts.mjs"` in it, which lists shared scripts that are missing or differ from this skill's. Fix those, and anything else missing from `phases.md`'s "Adopting an existing repo" list, as that section says.
 
@@ -44,7 +45,7 @@ When instructions disagree, Owen's word in this session wins, then SPEC.md, then
 
 ## Quality gates
 
-These never bend for tokens or time. Every efficiency rule below (models, reading, splitting builders, hand-overs, the retro) moves only inside them, and where its condition is unclear it takes the side the priority names (below), the quality side always on safety-critical work. **Safety-critical** means anything a SPEC non-negotiable rule guards, plus credentials and writes to the owner's systems or accounts.
+These never bend for tokens or time. Only the hackathon track has its own. Every efficiency rule below (models, reading, splitting builders, hand-overs, the retro) moves only inside them, and where its condition is unclear it takes the side the priority names (below), the quality side always on safety-critical work. **Safety-critical** means anything a SPEC non-negotiable rule guards, plus credentials and writes to the owner's systems or accounts.
 
 - SPEC agreed, and every behaviour change written into SPEC, before the code.
 - `scripts/verify.sh` prints READY.

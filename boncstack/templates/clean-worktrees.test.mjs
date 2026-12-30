@@ -1,4 +1,4 @@
-// Run: node --test orchestrated-build/templates/clean-worktrees.test.mjs
+// Run: node --test boncstack/templates/clean-worktrees.test.mjs
 // Every case runs the real script on a throwaway repo with a bare origin, never on the repo holding this file.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';

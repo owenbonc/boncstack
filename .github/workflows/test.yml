@@ -18,5 +18,5 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-save typescript@5 # strip-comments.mjs parses with the project's own copy
-      - run: node --test tests/*.test.mjs orchestrated-build/templates/*.test.mjs
-      - run: bash orchestrated-build/templates/safeguards.test.sh
+      - run: node --test tests/*.test.mjs boncstack/templates/*.test.mjs
+      - run: bash boncstack/templates/safeguards.test.sh
