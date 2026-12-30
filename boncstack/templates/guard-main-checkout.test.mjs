@@ -183,6 +183,12 @@ describe('main-checkout guard', () => {
         `export D=${main}; rm $D/README.md`,
         `find ${main}/src -name '*.ts' | xargs sed -i s/a/b/`,
         `grep -rl a ${main}/src | xargs rm`,
+        `find ${main}/src -name '*.ts' | grep -v test | xargs rm`,
+        `find ${main}/src |\n  head -5 | xargs rm`,
+        `chmod -x ${file}`,
+        `chmod 644 ${file}`,
+        `patch ${file} < fix.diff`,
+        `mv ${root} /tmp/x`,
         `perl -0pi -e s/a/b/ ${file}`,
         `for f in a b; do cp "$f" "${main}/$f"; done`,
         `echo x > ${main}/$(date +%s).log`,
@@ -207,7 +213,7 @@ describe('main-checkout guard', () => {
         `truncate -s 0 ${file}`,
         `patch -d ${beside} -p1 < x.diff`,
         `tee ${beside}/x < README.md`,
-        `find ${beside} -name '*.bak' | xargs rm`,
+        `find ${beside} -name '*.bak' | grep -v x | xargs rm`,
         `echo x > ${beside}/$(date +%s).log`,
         'echo x > /dev/stderr',
         `cat <<< "a > b"`,
@@ -234,6 +240,8 @@ describe('main-checkout guard', () => {
       'if true; then pkill node; fi',
       'kill $(pgrep -f next-server)',
       'pgrep -f next-server | xargs kill',
+      "trap 'pkill -f next-server' EXIT",
+      'case $1 in stop) pkill node;; esac',
     ]) {
       assert.equal(bash(byName, beside), 2, byName);
     }

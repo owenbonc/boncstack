@@ -84,8 +84,10 @@ function parse(text, start = 0, close = '') {
   const endCommand = (piped = false) => {
     endWord();
     next = 'word';
-    if (current.words.length > 0 || current.writes.length > 0) commands.push(current);
-    current = { words: [], writes: [], piped };
+    const empty = current.words.length === 0 && current.writes.length === 0;
+    if (!empty) commands.push(current);
+    // A pipe that ends its line still feeds the next one.
+    current = { words: [], writes: [], piped: piped || (empty && current.piped) };
   };
   const nested = (from, until) => {
     const sub = parse(text, from, until);
@@ -115,6 +117,10 @@ function parse(text, start = 0, close = '') {
       i = nested(i + 1, '`');
     } else if (text.startsWith('$(', i)) {
       i = nested(i + 2, ')');
+    } else if (c === ')') {
+      // A case label (`stop) kill …`) ends here; every other bracket closes in its own parse.
+      word = null;
+      current.words = [];
     } else if (c === '(') {
       endCommand();
       i = nested(i + 1, ')');
@@ -218,8 +224,9 @@ function survey(commands, cwd, vars, main) {
     add(command.writes);
     const { name, args, xargs } = unwrap(command.words, vars);
     names.push(name);
-    // What xargs passes on comes from the command before it: the paths that one names, else where it stands.
-    const fed = xargs && command.piped ? (commands[n - 1]?.words ?? []).slice(1).filter((word) => /^\.|\//.test(word)) : [];
+    // What xargs passes on comes down its pipeline: the paths named there, else where it stands.
+    const fed = [];
+    for (let k = n; xargs && commands[k]?.piped; k--) fed.push(...(commands[k - 1].words ?? []).slice(1).filter((word) => /^\.|\//.test(word)));
     const piped = xargs && fed.length === 0 ? ['.'] : fed;
     if (name === 'cd' || name === 'pushd') {
       const to = operands(args)[0];
@@ -231,6 +238,8 @@ function survey(commands, cwd, vars, main) {
       const flag = args.findIndex((arg) => /^-[a-z]*c$/.test(arg));
       const script = name === 'eval' ? args.join(' ') : flag < 0 ? command.heredoc : args[flag + 1];
       if (script) follow(parse(script).commands);
+    } else if (name === 'trap') {
+      follow(parse(args[0] ?? '').commands);
     } else if (name === 'git') {
       let where = dir;
       let i = 0;
@@ -247,10 +256,11 @@ function survey(commands, cwd, vars, main) {
       targets.push(...patched(command.heredoc ?? args[0] ?? '').map((file) => path.resolve(dir, file)));
     } else if (name === 'patch') {
       const into = args.indexOf('-d');
-      add([into < 0 ? '.' : args[into + 1]]);
+      add([into < 0 ? '.' : args[into + 1], ...operands(args, /^-[dipo]$/)]);
     } else if (WRITES_ALL.has(name)) {
       const paths = operands(args, name === 'truncate' ? /^-[sr]$/ : undefined);
-      if (name === 'chmod' || name === 'chown') paths.shift();
+      // The mode comes first, unless it looks like an option (`-x`).
+      if (/^ch(mod|own)$/.test(name) && !args.some((arg) => /^-[rwxst]+$/.test(arg))) paths.shift();
       (name === 'rm' || name === 'mv' ? takes : add)([...paths, ...piped]);
     } else if (WRITES_LAST.has(name)) {
       const into = args.findIndex((arg) => arg === '-t' || arg === '--target-directory');

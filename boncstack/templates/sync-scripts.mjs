@@ -59,8 +59,12 @@ for (const [name, text] of wanted) {
 
 /** @typedef {{ matcher?: string, hooks: { type: string, command: string }[] }} Group */
 
-const ours = (/** @type {{ command?: string }} */ hook) =>
-  taken.some((name) => new RegExp(`^node [^;&|]*scripts/${name.replace('.', '\\.')}"?(?: \\|\\| exit 2)?$`).test(hook.command ?? ''));
+// Only a command exactly as an apps/ file has shown it, the older `--show-toplevel` form included, is the skill's to replace.
+const ROOTS = ['"$CLAUDE_PROJECT_DIR"/', '"$(git rev-parse --show-toplevel)/', '"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/'];
+const shipped = new Set(
+  taken.flatMap((name) => ROOTS.map((root) => `node ${root}scripts/${name}${root.startsWith('"$CLAUDE') ? '' : '"'}`)).flatMap((command) => [command, `${command} || exit 2`]),
+);
+const ours = (/** @type {{ command?: string }} */ hook) => shipped.has(hook.command ?? '');
 const keep = (/** @type {Group[]} */ groups, /** @type {(hook: { command?: string }) => boolean} */ wanted) =>
   groups.map((group) => ({ ...group, hooks: (group.hooks ?? []).filter(wanted) })).filter((group) => group.hooks.length > 0);
 

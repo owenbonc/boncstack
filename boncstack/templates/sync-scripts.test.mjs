@@ -57,16 +57,21 @@ test('wires every app to run the scripts, and leaves the hooks and settings of t
   const codex = path.join(dir, '.codex', 'hooks.json');
   const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
   const own = { type: 'command', command: 'node scripts/own.mjs' };
-  const kept = ['scripts/scan-secrets.sh', 'node tools/scripts/merge-gate.mjs --check', 'node scripts/own.mjs && node scripts/guard-main-checkout.mjs'].map(
-    (command) => ({ type: 'command', command }),
-  );
+  const kept = [
+    'scripts/scan-secrets.sh',
+    'node tools/scripts/merge-gate.mjs --check',
+    'node scripts/merge-gate.mjs',
+    'node scripts/own.mjs && node scripts/guard-main-checkout.mjs',
+    'node scripts/wrap.mjs scripts/guard-main-checkout.mjs',
+    'node .claude/scripts/guard-main-checkout.mjs',
+  ].map((command) => ({ type: 'command', command, timeout: 30 }));
   mkdirSync(path.dirname(claude));
   writeFileSync(
     claude,
     JSON.stringify({
       permissions: { allow: ['Bash(ls)'] },
       hooks: {
-        PreToolUse: [{ matcher: 'Edit', hooks: [own, { type: 'command', command: 'node old/scripts/guard-main-checkout.mjs' }] }],
+        PreToolUse: [{ matcher: 'Edit', hooks: [own, { type: 'command', command: 'node "$CLAUDE_PROJECT_DIR"/scripts/guard-main-checkout.mjs' }] }],
         Stop: [{ hooks: kept }],
       },
     }),
@@ -78,7 +83,7 @@ test('wires every app to run the scripts, and leaves the hooks and settings of t
   assert.deepEqual(read(claude).permissions, { allow: ['Bash(ls)'] });
   assert.deepEqual(read(claude).hooks.PreToolUse[0], { matcher: 'Edit', hooks: [own] });
   assert.deepEqual(read(claude).hooks.Stop, [{ hooks: kept }]);
-  assert.doesNotMatch(JSON.stringify(read(claude)), /old\/scripts/);
+  assert.equal(read(claude).hooks.PreToolUse.length, 2);
   assert.match(read(codex).hooks.PreToolUse[0].matcher, /apply_patch/);
 });
 
