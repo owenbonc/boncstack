@@ -1,0 +1,22 @@
+name: mac-test
+on:
+  push:
+    branches: [tmp-mac-test]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: /bin/bash --version | head -1; which -a bash; sw_vers
+      - run: npm install --no-save --no-package-lock typescript@5
+      - run: PATH="/usr/bin:/bin:$PATH" /bin/bash orchestrated-build/templates/safeguards.test.sh
+      - run: node --test orchestrated-build/templates/*.test.mjs
+        if: always()
