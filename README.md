@@ -86,7 +86,7 @@ boncstack/
   testing-changes.md   testing a change to this skill before its PR
   environment.md which app file to read, and what holds in every app
   apps/          one file per app: models for each tier, agents, hooks, skills, limits
-  templates/     scripts the same in every project, copied by sync-scripts.mjs:
+  templates/     scripts the same in every project, copied and wired by sync-scripts.mjs:
                  scan-secrets.sh, merge-gate.mjs, guard-main-checkout.mjs, compact-hooks.mjs;
                  files each project adapts: verify.sh, agent-setup.sh, ci.yml, AGENTS.md;
                  briefs, the hand-over note and the module map; and tools run from here:

@@ -33,14 +33,14 @@ In the project's `.claude/settings.json`:
 ```json
 {
   "hooks": {
-    "PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/guard-main-checkout.mjs" }] }],
+    "PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/guard-main-checkout.mjs || exit 2" }] }],
     "PreCompact": [{ "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/compact-hooks.mjs" }] }],
     "SessionStart": [{ "matcher": "compact", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/compact-hooks.mjs" }] }]
   }
 }
 ```
 
-A `PreCompact` hook's stdout becomes instructions for the summary, and its exit 2 blocks the compaction. `SessionStart` output joins the context, but past 10,000 characters it is saved to a file with only a 2,000-character preview shown. Hooks also fire inside subagents, whose input then carries an `agent_id`.
+A `PreCompact` hook's stdout becomes instructions for the summary, and its exit 2 blocks the compaction. `SessionStart` output joins the context, but past 10,000 characters it is saved to a file with only a 2,000-character preview shown. Hooks also fire inside subagents, whose input then carries an `agent_id`. `|| exit 2` refuses the call when the guard itself can't run, since any other failure lets it through.
 
 ## Skills
 

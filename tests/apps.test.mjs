@@ -71,8 +71,7 @@ for (const [app, edit] of [
 
     const note = path.join(main, 'note.md');
     writeFileSync(note, '# Note\n\n## Next, in order\n1. Merge auth.\n');
-    mkdirSync(path.join(main, '.agents'));
-    writeFileSync(path.join(main, '.agents', 'resume-note'), note);
+    writeFileSync(path.join(main, '.resume-note'), note);
     const back = run(command('SessionStart'), main, { hook_event_name: 'SessionStart', source: 'compact' });
     assert.match(back.stdout, /Merge auth/);
   });

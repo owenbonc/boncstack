@@ -51,6 +51,37 @@ test("a project that takes one script keeps its own versions of the others", (t)
   assert.equal(sync('--write', 'no-such.mjs').status, 64);
 });
 
+test('wires every app to run the scripts, and leaves the hooks and settings of the project alone', (t) => {
+  const { dir, sync } = project(t);
+  const claude = path.join(dir, '.claude', 'settings.json');
+  const codex = path.join(dir, '.codex', 'hooks.json');
+  const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+  const own = { type: 'command', command: 'node scripts/own.mjs' };
+  mkdirSync(path.dirname(claude));
+  writeFileSync(
+    claude,
+    JSON.stringify({
+      permissions: { allow: ['Bash(ls)'] },
+      hooks: { PreToolUse: [{ matcher: 'Edit', hooks: [own, { type: 'command', command: 'node old/scripts/guard-main-checkout.mjs' }] }] },
+    }),
+  );
+  assert.match(sync().stdout, /hooks missing or different: \.claude\/settings\.json\nhooks missing or different: \.codex\/hooks\.json/);
+  assert.equal(existsSync(codex), false);
+  sync('--write');
+  assert.equal(sync().status, 0);
+  assert.deepEqual(read(claude).permissions, { allow: ['Bash(ls)'] });
+  assert.deepEqual(read(claude).hooks.PreToolUse[0], { matcher: 'Edit', hooks: [own] });
+  assert.equal(JSON.stringify(read(claude)).match(/guard-main-checkout/g).length, 1);
+  assert.match(read(codex).hooks.PreToolUse[0].matcher, /apply_patch/);
+});
+
+test('wires only the scripts a project takes', (t) => {
+  const { dir, sync } = project(t);
+  sync('--write', 'compact-hooks.mjs');
+  const { hooks } = JSON.parse(readFileSync(path.join(dir, '.codex', 'hooks.json'), 'utf8'));
+  assert.deepEqual(Object.keys(hooks), ['SessionStart']);
+});
+
 test('every script runs when the skill is loaded through a linked folder', (t) => {
   const { dir, run } = project(t);
   const linked = path.join(dir, 'linked');

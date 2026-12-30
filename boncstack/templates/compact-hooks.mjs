@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PreCompact and SessionStart (compact) hooks: an orchestrator session compacts within a stage instead of
 // handing over (pausing.md), so the summary is told what to keep and the resume note's live sections are put
-// back after it. The orchestrator writes the note's absolute path into .agents/resume-note; without that file,
+// back after it. The orchestrator writes the note's absolute path into .resume-note; without that file,
 // and inside subagents, both do nothing. Wired as the boncstack skill's apps/ files show.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -11,11 +11,11 @@ import { pathToFileURL } from 'node:url';
 // Past about 10,000 characters (Claude Code) or 2,500 tokens (Codex) a session sees only a preview.
 export const CAP = 9000;
 // The note's sections a session needs to act, most urgent first; the agent log stays in the file.
-export const LIVE = ['Step in progress', 'In flight', 'Next, in order', 'Owner decisions since the spec was agreed', 'Standing rules', 'State', 'Where things are'];
+export const LIVE = ['Step in progress', 'In flight', 'Next, in order', 'Owner decisions since the spec was agreed', 'Approvals', 'Standing rules', 'State', 'Where things are'];
 
 /** @param {string} projectDir */
 export function notePath(projectDir) {
-  const pointer = path.join(projectDir, '.agents', 'resume-note');
+  const pointer = path.join(projectDir, '.resume-note');
   if (!existsSync(pointer)) return null;
   return readFileSync(pointer, 'utf8').trim() || null;
 }
@@ -38,7 +38,7 @@ function projectOf(input) {
 export function summaryInstructions(note) {
   return [
     `This session follows the boncstack skill; its resume note is ${note}.`,
-    'Keep word for word: the Priority, the stage, every In flight row (agent id, worktree, branch, report file), the Step in progress, owner decisions not yet in SPEC, and the next step.',
+    'Keep word for word: the Priority, the stage, every In flight row (agent id, worktree, branch, report file), the Step in progress, owner decisions not yet in SPEC, approvals with their scope, and the next step.',
     'Drop file contents that can be read again.',
   ].join('\n');
 }

@@ -4,6 +4,12 @@ The decisions behind the skill's rules, newest first. The rules state only the c
 
 | Date | Decision | Where the rule lives |
 |---|---|---|
+| 30 Dec 2026 | The guard reads shell writes, `cd`, `git -C` and links, and finds the main checkout from its own location. It read only edit tools and the command's own folder, so `echo > <main>/file`, a link into the main checkout and `git -C <main> reset` got past it. It refuses what it can't check, since both apps let a call through when its hook fails. | `templates/guard-main-checkout.mjs` |
+| 30 Dec 2026 | `sync-scripts.mjs` wires the hooks too, from the JSON in each `apps/` file. An audit found 9 of 538 checkouts with a Codex hook file, none of them tracked and one with a Claude-only variable. | `templates/sync-scripts.mjs`, `apps/` |
+| 30 Dec 2026 | The pointer to the resume note is `.resume-note` at the worktree's root. Codex's sandbox keeps `.agents` read-only, so a session there couldn't write it, and the audit found none written. | `SKILL.md` Pausing, `templates/compact-hooks.mjs` |
+| 30 Dec 2026 | Either app can continue the other's work (Owen: stop in one, say "continue" in the other). The note is found from AGENTS.md, holds no fact only one app can open, lists approvals with their scope and end, and treats another session's agents as gone. | `pausing.md`, `templates/handover.md`, `templates/AGENTS.md` |
+| 30 Dec 2026 | `agent-setup.sh` also refuses a branch with commits that are nowhere else. Its reset would have dropped a paused agent's committed work. | `templates/agent-setup.sh` |
+| 30 Dec 2026 | Codex agents start with `fork_turns: "none"`. The default hands them the whole conversation, so a blind reviewer would have read the builder's claims. Found by driving the CLI with a scripted model. | `apps/codex.md` |
 | 30 Dec 2026 | `icm-architect` lives in this repo beside boncstack (Owen). It was the only thing left in `codex-workflows`, and one clone and one pull now update both. | `README.md` Install |
 | 30 Dec 2026 | A project lists the shared scripts it takes, and the sync leaves the rest alone. Ceteris's merge gate checks that every CI job ran and its scan covers commit authors, and the first sync script would have replaced both with less. | `templates/sync-scripts.mjs`, `phases.md` Phase 2 |
 | 30 Dec 2026 | The skill is named boncstack (Owen); rows below call it orchestrated-build. | `SKILL.md` |

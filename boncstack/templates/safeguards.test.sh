@@ -40,4 +40,10 @@ echo 'unsaved' > ../linked/new.txt
 (cd ../linked && reject sh "$here/agent-setup.sh" HEAD)
 grep -q "uncommitted work" "$tmp/rejected"
 test "$(cat ../linked/new.txt)" = unsaved
+git init -q --bare ../origin.git
+git remote add origin ../origin.git
+git push -q origin HEAD:main
+(cd ../linked && git add new.txt && git commit -qm unpushed && reject sh "$here/agent-setup.sh" origin/main)
+grep -q "nowhere else" "$tmp/rejected"
+test "$(git -C ../linked log -1 --format=%s)" = unpushed
 echo 'Safeguards passed'

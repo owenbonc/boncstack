@@ -1,10 +1,10 @@
 #!/bin/sh
-# Run it once, first: the reset discards anything already on this branch.
+# Run it first in a new worktree: it resets the branch to the base.
 set -eu
 base="${1:?usage: scripts/agent-setup.sh <base-ref>, e.g. origin/phase-2}"
 common="$(git rev-parse --path-format=absolute --git-common-dir)"
 main="$(dirname "$common")"
-# The reset would discard the owner's live checkout, or work an earlier agent left uncommitted.
+# The reset would discard the owner's live checkout, or work an earlier agent left.
 if [ "$(git rev-parse --absolute-git-dir)" = "$common" ]; then
   echo 'Run this in a linked worktree, not the main checkout.' >&2
   exit 1
@@ -15,6 +15,10 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch -q origin
+if [ -n "$(git rev-list HEAD --not "$base" --remotes)" ]; then
+  echo 'This branch has commits that are nowhere else: carry on from them, or start another worktree.' >&2
+  exit 1
+fi
 git reset -q --hard "$base"
 git config user.name "Owen Yan"
 git config user.email "100368790+owenbonc@users.noreply.github.com"

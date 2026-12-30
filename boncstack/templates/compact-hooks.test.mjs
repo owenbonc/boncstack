@@ -14,8 +14,7 @@ function project(noteText) {
   const dir = mkdtempSync(path.join(tmpdir(), 'compact-hooks-'));
   const note = path.join(dir, 'notes', 'RESUME.md');
   mkdirSync(path.dirname(note));
-  mkdirSync(path.join(dir, '.agents'));
-  writeFileSync(path.join(dir, '.agents', 'resume-note'), `${note}\n`);
+  writeFileSync(path.join(dir, '.resume-note'), `${note}\n`);
   if (noteText !== undefined) writeFileSync(note, noteText);
   return { dir, note };
 }
