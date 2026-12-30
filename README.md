@@ -78,7 +78,8 @@ orchestrated-build/
                  agent-setup.sh, agent and review briefs, hand-over note, module map;
                  strip-comments.mjs, which makes the blind review's copy; and
                  clean-worktrees.mjs (with its test), which removes merged worktrees;
-                 compact-hooks.mjs (with its test), which steer compaction
+                 compact-hooks.mjs (with its test), which steer compaction;
+                 safeguards.test.sh, which tests verify.sh and strip-comments.mjs
 ```
 
 ## Install

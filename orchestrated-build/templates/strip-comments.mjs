@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Usage, from inside the repo under review: node strip-comments.mjs <base-ref> <out-dir>
-// Copies every file the branch changed since <base-ref> into <out-dir> with its comments removed, for
+// Copies supported files from the committed branch diff into <out-dir> with its comments removed, for
 // the review's blind pass: a comment that claims what the code does anchors the reviewer on the claim.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -62,7 +62,7 @@ function typescriptComments(ts, source, fileName) {
     for (const ranges of [ts.getLeadingCommentRanges(source, node.pos), ts.getTrailingCommentRanges(source, node.end)]) {
       for (const { pos, end } of ranges ?? []) spans.set(pos, { start: pos, end });
     }
-    node.forEachChild(visit);
+    for (const child of node.getChildren(file)) visit(child);
   };
   visit(file);
   return [...spans.values()];
@@ -84,17 +84,23 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   const git = (args) => execFileSync('git', args, { encoding: 'utf8' });
   const root = git(['rev-parse', '--show-toplevel']).trim();
-  const find = commentFinder(root);
-  const changed = git(['diff', '--name-only', '--diff-filter=AMR', `${base}...HEAD`]).split('\n').filter(Boolean);
+  const head = git(['rev-parse', '--verify', 'HEAD']).trim();
+  const from = git(['rev-parse', '--verify', '--end-of-options', base + '^{commit}']).trim();
+  const changed = git(['diff', '--name-only', '-z', '--diff-filter=AMRT', from + '...' + head, '--']).split('\0').filter(Boolean);
+  mkdirSync(out, { mode: 0o700 });
+  let finder;
   const skipped = [];
   for (const file of changed) {
-    const stripped = stripComments(readFileSync(path.join(root, file), 'utf8'), file, find);
-    if (stripped === null) {
+    const entry = git(['--literal-pathspecs', 'ls-tree', '--full-tree', '-z', head, '--', file]);
+    const blob = /^100(?:644|755) blob ([a-f0-9]+)\t/.exec(entry);
+    if (!blob || !/\.(?:[mc]?[jt]sx?|css|html)$/.test(file)) {
       skipped.push(file);
       continue;
     }
+    if (SCRIPT.test(file)) finder ??= commentFinder(root);
+    const stripped = stripComments(git(['cat-file', 'blob', blob[1]]), file, finder);
     mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
-    writeFileSync(path.join(out, file), stripped);
+    writeFileSync(path.join(out, file), stripped, { flag: 'wx', mode: 0o600 });
   }
   process.stdout.write(`${changed.length - skipped.length} files stripped into ${out}\n`);
   // Docs and data stay out of the blind pass; the reviewer reads SPEC from the repo.
