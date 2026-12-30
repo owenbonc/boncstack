@@ -29,24 +29,25 @@ They're installed globally: plugins in `~/.claude/settings.json`, user skills in
 | For | Skill |
 |---|---|
 | Interview | `grilling` (grill-me) |
-| All code | `ponytail` (full); pstack's `poteto-mode` principles: `typescript-best-practices`, `tdd`, `principle-model-the-domain`, `principle-boundary-discipline`, `principle-type-system-discipline`, `principle-make-operations-idempotent`, `principle-test-behavior-not-implementation`, `principle-prove-it-works`. Apply the principles; skip Cursor-only orchestration. |
+| All code | `ponytail` (full) |
+| Logic, contracts, data and jobs, whichever fits | `tdd`; pstack's `typescript-best-practices`, `principle-model-the-domain`, `principle-boundary-discipline`, `principle-type-system-discipline`, `principle-make-operations-idempotent`, `principle-test-behavior-not-implementation`, `principle-prove-it-works`. Skip Cursor-only orchestration. |
 | All UI | `impeccable` (PRODUCT.md, DESIGN.md, craft floor, audit, critique) plus Emil Kowalski's `emil-design-eng`, `pick-ui-library`, `review-animations`, `animate`, `break-ui`. The owner's visual brief is pinned; impeccable's "the brief wins" applies. |
 | Bugs | `diagnosing-bugs`, then `tdd` |
-| Review | a blind first pass on comment-stripped code (`templates/strip-comments.mjs`), then `thermo-nuclear-code-quality-review`, `ponytail-review` and a spec-conformance pass, and a mutation check of the safety guards; `templates/comment-sicko.md` on each PR and `templates/deslop.md` as the last step of each change (bundled copies of pstack's Comment Sicko and cursor-team-kit's deslop, so they work without those plugins); for UI, impeccable `audit`/`critique`, `review-animations`, `break-ui`. |
+| Review | `ponytail-review` and `templates/comment-sicko.md` on every PR, with `templates/deslop.md` as the last step of each change (bundled copies of pstack's Comment Sicko and cursor-team-kit's deslop, so they work without those plugins); `thermo-nuclear-code-quality-review` on a whole phase; for UI, what Priority's UI polish row names. Review and merge says which passes run. |
 | Claude API code | `claude-api`: never guess SDK shapes or model ids |
 
-Briefs always name the essential skills: `ponytail` (full), the pstack principles, `tdd` for logic, `diagnosing-bugs` for bugs. They name the specialist skills (`impeccable` and the Emil Kowalski UI set, `break-ui`, `review-animations`, `claude-api`) only when the task needs them: UI work, Claude API code.
+A brief names `ponytail` (full) plus only what its task needs from the table: `tdd` for logic, `diagnosing-bugs` for a bug, a pstack principle for the problem it covers (`principle-make-operations-idempotent` for a retried job), the UI set for UI, `claude-api` for Claude API code. Nothing else is loaded up front, since AGENTS.md already states the conventions every change follows.
 
 When instructions disagree, Owen's word in this session wins, then SPEC.md, then the project's AGENTS.md, then this skill and the briefs it writes, then the other installed skills. Agents get the same order from AGENTS.md, without the first step.
 
 ## Quality gates
 
-These never bend for tokens or time. Every efficiency rule below (models, reading, splitting builders, hand-overs, the retro) moves only inside them, and where its condition is unclear it takes the side the priority names (below), the quality side always on safety-critical work.
+These never bend for tokens or time. Every efficiency rule below (models, reading, splitting builders, hand-overs, the retro) moves only inside them, and where its condition is unclear it takes the side the priority names (below), the quality side always on safety-critical work. **Safety-critical** means anything a SPEC non-negotiable rule guards, plus credentials and writes to the owner's systems or accounts.
 
 - SPEC agreed, and every behaviour change written into SPEC, before the code.
 - `scripts/verify.sh` prints READY.
 - The real thing exercised: the running app, the built artifact on a fixture, and once for real each thing its test harness emulates.
-- The combined review's blind pass (in tokens first, on safety-critical pieces only), and the mutation check on safety-critical pieces (Review and merge).
+- The full review (blind pass, commented pass and mutation check) on safety-critical pieces, and one independent review on every other PR (Review and merge).
 - You read safety-critical diffs yourself.
 - Merges only through the merge gate.
 
@@ -58,12 +59,11 @@ Owen sets it per request ("quality first", "middle ground", "tokens first") or p
 |---|---|---|---|
 | A model choice whose condition is unclear (Token budget) | the stronger model | the stronger model | the cheaper one, except on safety-critical work |
 | Effort | `high` for Opus on safety-critical work or an unsettled design; `medium` for the rest | as quality first | `high` for Opus on an unsettled safety-critical design; `medium` for the rest |
-| Builders | parallel where files are disjoint; a fix round goes to a fresh fix agent, unless its findings are local and mechanical and the builder is under about 200k tokens of context | parallel where files are disjoint; a fix round goes back to the agent that built or last fixed the branch while it is under about 240k tokens, unless a safety-critical finding needs a stronger model than it runs on | fewer, run in sequence where their reading overlaps; a builder takes its own fixes while under about 200k tokens, unless one is safety-critical |
-| Review of a PR with no safety-critical code | blind pass, then Comment Sicko and `ponytail-review` | as quality first | one Sonnet pass on the real diff: Comment Sicko and `ponytail-review`, no blind pass |
-| After a fix round on a queue's branches | that round's own re-review before its PR, unless its findings were mechanical | one combined review of all the branches merged together, with the blind pass and mutation check, before their PRs; it also catches clashes in shared files | no second review: the orchestrator reads the safety-critical diff and the fix agent's mutation reruns |
+| Builders | parallel where files are disjoint; a fix round goes to a fresh fix agent, unless its findings are local and mechanical | parallel where files are disjoint; a fix round goes back to the agent that built or last fixed the branch, unless a safety-critical finding needs a stronger model than it runs on | fewer, run in sequence where their reading overlaps; a builder takes its own fixes, unless one is safety-critical |
+| After a fix round on a queue's safety-critical branches (other branches get no second review) | that round's own re-review before its PR, unless its findings were mechanical | one combined review of the queue's branches merged together, with the blind pass and mutation check, before their PRs; it also catches clashes in shared files | no second review: the orchestrator reads the safety-critical diff and the fix agent's mutation reruns |
 | UI polish | impeccable `audit` and `critique`, `review-animations`, `break-ui` | as quality first | impeccable `audit` |
 
-The Builders row is the one rule for who takes a fix round (Review and merge, Fixes). Safety-critical work (anything a SPEC non-negotiable rule guards, plus credentials and writes to the owner's systems or accounts) gets the same models, review and mutation check in all three, and the retro's asymmetry holds in all three. So do end-to-end runs (`phases.md` Phase 2): sections chosen by the diff while iterating, the full suite at every gate.
+The Builders row is the one rule for who takes a fix round (Review and merge, Fixes). Safety-critical work gets the same models, review and mutation check in all three, and the retro's asymmetry holds in all three. So do end-to-end runs (`phases.md` Phase 2): sections chosen by the diff while iterating, the full suite at every gate.
 
 ## Token budget
 
@@ -72,7 +72,7 @@ The Builders row is the one rule for who takes a fix round (Review and merge, Fi
 
   | Model | When any of these holds |
   |---|---|
-  | **Opus** | It writes, fixes or reviews code a SPEC non-negotiable rule guards (approval and press gates, run state, credentials, writes to the owner's systems or accounts). The design isn't settled in its brief: new contracts or architecture, a cross-module change, a platform API nobody has tried here. It redoes work that already failed on a cheaper model (a review blocker in its code, a fix round that left gaps, a builder that couldn't finish). It is the orchestrator. |
+  | **Opus** | It writes, fixes or reviews safety-critical code (approval and press gates, run state, credentials). The design isn't settled in its brief: new contracts or architecture, a cross-module change, a platform API nobody has tried here. It redoes work that already failed on a cheaper model (a review blocker in its code, a fix round that left gaps, a builder that couldn't finish). It is the orchestrator. |
   | **Sonnet** (`model: "sonnet"`) | None of the above, and it needs judgment: UI, wiring, routes, tests, docs, a large change whose design the brief settles and whose tests prove it, reviews of anything not safety-critical, mechanical fixes. |
   | **Haiku** (`model: "haiku"`) | It needs no judgment: opening PRs, merging, CI checks, reading logs, a rename the tests prove. |
 
@@ -90,16 +90,17 @@ The Builders row is the one rule for who takes a fix round (Review and merge, Fi
 
 Every PR, an agent's into a phase branch or a day-to-day one into main:
 
-- **Combined review, blind pass first.** One fresh subagent, on Opus for safety-critical pieces (anything a SPEC non-negotiable rule guards, plus credentials and writes to the owner's systems or accounts), on Sonnet otherwise. A comment, commit message or report that says what the code does anchors a reviewer on the claim, so it reviews in two passes (in tokens first, a PR with no safety-critical code skips pass 1: one Sonnet reviewer runs pass 2 on the real diff):
+- **No safety-critical code: one review.** One fresh Sonnet subagent with no stake in the code makes one pass on the finished PR's real diff, against the SPEC paragraphs and acceptance criteria the PR touches. It reports behaviour that breaks or misses them first, then comments to cut (`templates/comment-sicko.md`) and code to cut (`ponytail-review`). After its fixes, a fresh `scripts/verify.sh` is enough.
+- **Safety-critical code: the full review.** One fresh Opus subagent reviews in two passes and then runs the mutation check. A comment, commit message or report that says what the code does anchors a reviewer on the claim, so the first pass sees none of them:
   1. **Blind.** Run `node ~/.claude/skills/orchestrated-build/templates/strip-comments.mjs <base> <dir>` in the branch's worktree and give the reviewer that comment-stripped copy of every changed file, SPEC's rules and the contracts, and nothing else: no builder report, brief, commit messages, PR body or your own conclusions. It reads the connected code it needs from the stripped copy or the repo's unchanged files, and writes its correctness and safety findings (by file and symbol, since the copy's line numbers differ) before it opens the real diff.
   2. **Commented.** Comment Sicko (`templates/comment-sicko.md`, the diff, and the project's extra keeps below) and `ponytail-review` on the real diff, checking every comment's claim against what pass 1 found, then pass 1's findings mapped to real file:line.
-- **Mutation check** on safety-critical pieces, by the same reviewer after pass 2: for each guard a SPEC non-negotiable rule depends on, break it in the branch's worktree (invert the condition, return early, drop the call), run that guard's tests, and restore the file with `git checkout -- <file>`; it ends with a clean `git status` and commits nothing. A break counts as caught only by an assertion failure, never by a timeout. A break no test catches is a finding: the missing test is written before merge. The report lists each guard (file:line), the break, and the test that caught it.
+- **Mutation check**, by the same reviewer after pass 2: for each guard a SPEC non-negotiable rule depends on, break it in the branch's worktree (invert the condition, return early, drop the call), run that guard's tests, and restore the file with `git checkout -- <file>`; it ends with a clean `git status` and commits nothing. A break counts as caught only by an assertion failure, never by a timeout. A break no test catches is a finding: the missing test is written before merge. The report lists each guard (file:line), the break, and the test that caught it.
 - **Tag each finding** with the pass that found it first: blind, commented or mutation. Findings from your own end-to-end runs and real-thing checks are tagged end-to-end and real thing. The agent log counts them by tag.
 - **Check every finding before it is fixed** (`receiving-review.md`): read it when you triage a review, and name it in every fix agent's brief.
 - **Judge each Comment Sicko finding yourself.** A comment that admits a workaround gets its root cause fixed, or its constraint encoded as a type, test or lint. Keep SPEC section references (`SPEC §5.5`), safety-rule anchors and ponytail's `shortcut:` comments.
-- **Fixes** on an agent's PR go back to its builder by SendMessage when Priority's Builders row allows; otherwise brief a fresh fix agent on top of `common.md`, its model chosen by the rules in Token budget: Opus when any finding it fixes is safety-critical or a fix round on the same piece already left gaps, Sonnet when every finding is mechanical (comment deletions, lint, renames, moves). A round with both splits only if the files are disjoint; otherwise it runs on Opus. A fix round on safety-critical code whose findings span more than one module is split at a contract before it starts (as builders are, Token budget), so each half reaches verify and the end-to-end suite inside its context; a round that stops before verify isn't done. On your own change, fix them yourself. Read safety-critical diffs yourself either way.
-- **The PR body's `## Review` section** fills one line each: `- deslop:` (from the builder's report or your own pass), `- no-comments:` and `- ponytail-review:` (from the combined review; the ponytail-review line names the blind pass's findings and the mutation check's result).
-- **Merge** only with `node scripts/merge-gate.mjs <pr> <owner/repo>` once CI is green, never `gh pr merge` directly.
+- **Fixes** on an agent's PR go back to its builder by SendMessage when Priority's Builders row allows; otherwise brief a fresh fix agent on top of `common.md`, its model chosen by the rules in Token budget: Opus when any finding it fixes is safety-critical or a fix round on the same piece already left gaps, Sonnet when every finding is mechanical (comment deletions, lint, renames, moves). A round with both splits only if the files are disjoint; otherwise it runs on Opus. A fix round on safety-critical code whose findings span more than one module is split at a contract before it starts (as builders are, Token budget), so each half reaches verify and the end-to-end suite inside its context; a round that stops before verify isn't done. On your own change, fix them yourself.
+- **The PR body's `## Review` section** fills one line each: `- deslop:` (from the builder's report or your own pass), `- no-comments:` and `- ponytail-review:` (from the review; on safety-critical code the ponytail-review line also names the blind pass's findings and the mutation check's result).
+- **Merge** as soon as CI is green and the review's findings are settled, without asking Owen, and only with `node scripts/merge-gate.mjs <pr> <owner/repo>`, never `gh pr merge`. A red check stops the merge. This is the one merge rule: `phases.md` Phase 6 adds what a phase needs before it merges into main, and in sleep mode PRs wait at green for him.
 
 ## Day-to-day work
 
@@ -112,8 +113,8 @@ After the first phase, most work is a stream of single-theme changes. Each gets 
 3. Update SPEC.md first when behaviour changes.
 4. Settle visual changes before code: show two or three options side by side (an Artifact, a scratch route or screenshots), let Owen pick, then build the pick, linking the option he picked in every brief that builds it and checking the result against it rather than against a description of it. The PR body carries before and after screenshots; in a private repo, push them to an orphan `pr-shots/<branch>` branch (`git hash-object -w`, `mktree`, `commit-tree`, so no checkout moves) and embed them by that commit's SHA.
 5. Test the risky logic, then exercise the real thing.
-6. Once `scripts/verify.sh` prints READY, follow `templates/deslop.md` on your diff against main, then run the combined review. Fix what holds up and fill the PR's `## Review` lines.
-7. Open the PR and offer Auto-fix (`environment.md`, Tools); merge through the gate once CI is green.
+6. Once `scripts/verify.sh` prints READY, follow `templates/deslop.md` on your diff against main, then run the review (Review and merge). Fix what holds up and fill the PR's `## Review` lines.
+7. Open the PR and offer Auto-fix (`environment.md`, Tools), then merge it (Review and merge).
 
 ### Bug track
 
@@ -125,16 +126,15 @@ After the first phase, most work is a stream of single-theme changes. Each gets 
 
 - When Owen lists several changes that touch different files, start one session per change, each in its own worktree. Its brief names its files, its track and what done looks like. Changes that touch the same files go one after another in a single session.
 - This session keeps the queue in the resume note: each change's session, branch, PR and state.
-- **The coordinator hands over too**, after every 3 merges or at the cap on compactions, whichever comes first, from that note: it belongs to no stage, so nothing else makes it hand over, and it is the session most likely to run long.
 - Merge in the order the PRs go green. When a later branch conflicts, merge main into it.
 
 ### Close each PR with a retro line
 
 After each merge, ask: did anything in this change cost time that a script, hook, lint, test, AGENTS.md line or memory would have saved? If so, make it, as its own PR, or with Owen's OK when it lives outside the repo. (This is `phases.md` Phase 2's "same instruction twice" rule, applied at every merge.)
 
-At the end of each part, also read the agent log (Token budget) and change the model, split and hand-over conditions only on its evidence, asymmetrically, so savings never cost quality:
-- **Up on one failure.** A blocker in an agent's code, a fix round that left gaps, or a builder that couldn't finish moves that kind of task up a model or to a finer split. A compaction that lost something (the note's Compactions table) lowers the cap by one, to no lower than 0 (`pausing.md`).
-- **Down only on a record.** A cheaper model, a coarser split or a later hand-over only after two or more parts at that level reviewed clean: no blockers and at most one fix round, and for a later hand-over, nothing lost after any compaction.
+At the end of each part, also read the agent log (Token budget) and change the model and split conditions only on its evidence, asymmetrically, so savings never cost quality:
+- **Up on one failure.** A blocker in an agent's code, a fix round that left gaps, or a builder that couldn't finish moves that kind of task up a model or to a finer split. A compaction that lost something (the note's Compactions table) gets a slot for it in the resume note template.
+- **Down only on a record.** A cheaper model or a coarser split only after two or more parts at that level reviewed clean: no blockers and at most one fix round.
 
 Name the log entries behind each change. The log's findings by pass show which pass found each finding first; which passes run is Owen's call, since on safety-critical work they are quality gates. Changes to this skill go to `owenbonc/orchestrator-skill` as a PR, tested first as `testing-changes.md` says, and the decision behind each goes in that repo's `DECISIONS.md`, not in the rule.
 
@@ -143,7 +143,7 @@ Name the log entries behind each change. The log's findings by pass show which p
 Long builds outlive one session's usage or context, so treat a hand-over or a compaction as routine. Read `pausing.md` before you hand over, pause or pick up from a note, and when a session nears or comes back from a compaction.
 
 - **Keep a resume note current** (`templates/handover.md`) in the shared notes folder, updated at each milestone: an agent launched or reported, a PR merged, an owner decision. An abrupt stop then loses minutes, not the plan. Everything a successor needs (briefs, review reports, mutation sets and their results, logs) lives in that folder too, never in `/tmp` or the scratchpad, which a restart wipes. When you create the note, write its absolute path into `.claude/resume-note`, so the compaction hooks find it.
-- **Hand over** at the end of a stage (Phases 0–6 run as Decide, Build and Ship sessions) and once a session reaches the cap on compactions (2 by default). Within a stage, and on the change, bug and queue tracks, let the session compact instead, and past the compaction line (about 340k tokens at the default) bring the note up to date, its Step in progress included, before it does. Check context at each note update (`pausing.md`, Measure it).
+- **Hand over** at the end of a stage (Phases 0–6 run as Decide, Build and Ship sessions) or when Owen asks, never because of a token or compaction count. Everywhere else let the session compact and carry on, and bring the note up to date, its Step in progress included, before it does (`pausing.md`).
 
 ## Sleep mode
 

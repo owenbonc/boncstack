@@ -4,7 +4,6 @@ Read this, then every file it names. Its decisions are settled; its "done" claim
 
 ## Standing rules
 - Priority: <quality first | middle ground | tokens first> (`SKILL.md`, Priority).
-- Hand over after 2 compactions (`pausing.md`, the cap; the retro moves it, never below 0).
 - `AGENTS.md` and `SPEC.md` §<non-negotiable rules>.
 - Project-specific: where the owner's live app runs and what never to touch there; how to push and merge; scratch-server ports; disk or cost limits.
 

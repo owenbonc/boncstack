@@ -28,9 +28,10 @@ flowchart TD
     A --> V
     C --> V
     B --> V
-    V[verify.sh prints READY, then deslop] --> NS{Tokens first with nothing safety-critical?}
-    NS -->|no| BL[Blind review of comment-stripped code]
-    NS -->|yes, one Sonnet pass| RV
+    V[verify.sh prints READY, then deslop] --> NS{Safety-critical code?}
+    NS -->|no| ONE[One review of the real diff against the spec]
+    NS -->|yes| BL[Blind review of comment-stripped code]
+    ONE --> PR
     BL --> RV[Comment Sicko and ponytail-review on the real diff]
     RV --> MU[Mutation check of the safety guards]
     MU --> PR[PR with filled Review section]
@@ -55,11 +56,11 @@ The phases (`phases.md`):
 5. Independent review of the whole phase against the spec
 6. Ship
 
-Every PR gets a combined review: a blind first pass on a comment-stripped copy of the changed code (`templates/strip-comments.mjs`), so no comment, commit message or builder report anchors the reviewer; then Comment Sicko and `ponytail-review` on the real diff; then a mutation check that breaks each safety guard in turn, where a break no test catches gets its test before merge. The PR fills its `## Review` section and merges only through `scripts/merge-gate.mjs` once CI is green. Long builds compact within a stage, with hooks that tell the summary what to keep and put the resume note back, and continue in a fresh session per stage.
+Every PR gets an independent review. An ordinary change gets one pass on the real diff, against the spec. Safety-critical code gets the full set: a blind first pass on a comment-stripped copy (`templates/strip-comments.mjs`), so no comment, commit message or builder report anchors the reviewer; then Comment Sicko and `ponytail-review` on the real diff; then a mutation check that breaks each safety guard in turn, where a break no test catches gets its test before merge. The PR fills its `## Review` section and merges through `scripts/merge-gate.mjs` as soon as CI is green, without waiting for me. Long sessions compact as often as they need, with hooks that tell the summary what to keep and put the resume note back, and a build continues in a fresh session per stage.
 
 Ask it to carry on while you sleep and it runs in sleep mode: it works what doesn't need you, merges nothing, stops every PR at green, waits out the usage limit on a timer, and logs the night in `MORNING.md`, with a plain summary on top.
 
-Each agent's model follows its task, not its role: Opus for code a non-negotiable rule guards or a design not yet settled, Sonnet for settled work that needs judgment, Haiku for work that needs none. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality first** (the default), **middle ground** or **tokens first**, named in the request or by a `Priority:` line in the project's AGENTS.md. Middle ground is quality first with two savings: a fix round goes back to the agent that built the branch while it is under about 240k tokens of context, and a queue gets one combined review of its branches merged together instead of a re-review after each fix round. Tokens first picks cheaper models and effort, sequences builders, trims UI polish and the end-to-end runs, and drops the blind review for code that isn't safety-critical. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the blind review and mutation check on safety-critical code, and merges through the gate.
+Each agent's model follows its task, not its role: Opus for code a non-negotiable rule guards or a design not yet settled, Sonnet for settled work that needs judgment, Haiku for work that needs none. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality first** (the default), **middle ground** or **tokens first**, named in the request or by a `Priority:` line in the project's AGENTS.md. Middle ground is quality first with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Tokens first picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
 
 ## Layout
 
@@ -95,5 +96,7 @@ Then ask Claude to build something ("new project", "spec this", "delegate to age
 ## Dependencies
 
 The skill calls other skills by name and expects them to be installed: `grilling`, `diagnosing-bugs`, `tdd` (mattpocock/skills); `ponytail` and `ponytail-review`; pstack's `poteto-mode` principles; `impeccable` and Emil Kowalski's UI skills for UI work; `thermo-nuclear-code-quality-review`; `claude-api`. Comment Sicko and deslop are bundled in `templates/`.
+
+In Claude Code, the plugins come from the marketplaces `DietrichGebert/ponytail`, `cursor/plugins` (pstack), `pbakaus/impeccable` and `mattpocock/skills`. For Emil's skills, run `npx skills@latest add emilkowalski/skills`. The thermo-nuclear review is the `cursor-team-kit/skills/thermo-nuclear-code-quality-review` folder of `cursor/plugins`, copied to `~/.claude/skills/`.
 
 It is written for my setup (identity, GitHub account, Notion rules in the standing rules of `SKILL.md`), so edit those before reusing it.
