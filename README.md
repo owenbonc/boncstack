@@ -99,7 +99,7 @@ tests/           that the rules stay neutral and each app's hooks work (not inst
 Keep one clone and link the skill from it into each app's skills folder, so they all run the same version:
 
 ```bash
-git clone https://github.com/owenbonc/orchestrator-skill ~/repos/boncstack
+git clone https://github.com/owenbonc/boncstack ~/repos/boncstack
 mkdir -p ~/.claude/skills ~/.agents/skills
 ln -s ~/repos/boncstack/boncstack ~/.claude/skills/boncstack   # Claude Code
 ln -s ~/repos/boncstack/boncstack ~/.agents/skills/boncstack   # Codex

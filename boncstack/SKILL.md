@@ -141,7 +141,7 @@ At the end of each part, also read the agent log (Token budget) and change the m
 - **Up on one failure.** A blocker in an agent's code, a fix round that left gaps, or a builder that couldn't finish moves that kind of task up a model or to a finer split. A compaction that lost something (the note's Compactions table) gets a slot for it in the resume note template.
 - **Down only on a record.** A cheaper model or a coarser split only after two or more parts at that level reviewed clean: no blockers and at most one fix round.
 
-Name the log entries behind each change. The log's findings by pass show which pass found each finding first; which passes run is Owen's call, since on safety-critical work they are quality gates. Changes to this skill go to `owenbonc/orchestrator-skill` as a PR, tested first as `testing-changes.md` says, and the decision behind each goes in that repo's `DECISIONS.md`, not in the rule.
+Name the log entries behind each change. The log's findings by pass show which pass found each finding first; which passes run is Owen's call, since on safety-critical work they are quality gates. Changes to this skill go to `owenbonc/boncstack` as a PR, tested first as `testing-changes.md` says, and the decision behind each goes in that repo's `DECISIONS.md`, not in the rule.
 
 ## Pausing and picking up
 
