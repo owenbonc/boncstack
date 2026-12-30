@@ -1,6 +1,6 @@
 # boncstack
 
-My default workflow for agentic coding projects, as one skill for Claude Code, Codex or any other agent. The `boncstack` skill makes the agent the orchestrator: it owns the spec, the contracts, the merges and the final verification, while subagents write most of the code and I make the decisions.
+My default workflow for agentic coding projects, as one skill for Claude Code, Codex or any other agent. A second skill, [`icm-architect`](icm-architect/README.md), designs, audits or reorganizes a workspace so that its structure tells an agent what to read and when. The `boncstack` skill makes the agent the orchestrator: it owns the spec, the contracts, the merges and the final verification, while subagents write most of the code and I make the decisions.
 
 ## How it works
 
@@ -91,21 +91,23 @@ boncstack/
                  files each project adapts: verify.sh, agent-setup.sh, ci.yml, AGENTS.md;
                  briefs, the hand-over note and the module map; and tools run from here:
                  strip-comments.mjs (the blind review's copy), clean-worktrees.mjs
+icm-architect/   the workspace skill, MIT-licensed by Jake Van Clief
 tests/           that the rules stay neutral and each app's hooks work (not installed)
 ```
 
 ## Install
 
-Keep one clone and link the skill from it into each app's skills folder, so they all run the same version:
+Keep one clone and link both skills from it into each app's skills folder, so they all run the same version:
 
 ```bash
 git clone https://github.com/owenbonc/boncstack ~/repos/boncstack
 mkdir -p ~/.claude/skills ~/.agents/skills
-ln -s ~/repos/boncstack/boncstack ~/.claude/skills/boncstack   # Claude Code
-ln -s ~/repos/boncstack/boncstack ~/.agents/skills/boncstack   # Codex
+for skills in ~/.claude/skills ~/.agents/skills; do   # Claude Code, then Codex
+  ln -s ~/repos/boncstack/boncstack ~/repos/boncstack/icm-architect "$skills/"
+done
 ```
 
-If a `boncstack` folder is already there, move it out of the skills folder first: `ln` would put the link inside it. Move out `orchestrated-build` and `hackathon-build` too, which this skill replaces. To update every app at once, run `git -C ~/repos/boncstack pull`.
+If a `boncstack` or `icm-architect` folder is already there, move it out of the skills folder first, or `ln` fails or links to the wrong place. Move out `orchestrated-build` and `hackathon-build` too, which this skill replaces. To update every app at once, run `git -C ~/repos/boncstack pull`.
 
 Then ask the agent to build something ("new project", "spec this", "delegate to agents"), or invoke the skill by name.
 
