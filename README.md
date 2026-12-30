@@ -9,9 +9,9 @@ The skill sizes each request first, then picks a track:
 ```mermaid
 flowchart TD
     R[Request] --> PQ{Priority}
-    PQ -->|quality first, the default| QF[Stronger model when unsure, about four agents at once, fresh fix agents, full UI polish]
-    PQ -->|middle ground| MG[As quality first, but a builder takes its own fixes and a queue gets one combined review]
-    PQ -->|tokens first| TF[Cheaper model when unsure, about two agents at once, a builder takes its own fixes, UI audit only]
+    PQ -->|quality, the default| QF[Stronger model when unsure, about four agents at once, fresh fix agents, full UI polish]
+    PQ -->|efficient| MG[As quality, but a builder takes its own fixes and a queue gets one combined review]
+    PQ -->|budget| TF[Cheaper model when unsure, about two agents at once, a builder takes its own fixes, UI audit only]
     QF --> S{Size it}
     MG --> S
     TF --> S
@@ -68,7 +68,7 @@ Each agent's model follows its task, not its role. The rules name three tiers, a
 | Standard | settled work that needs judgment | Sonnet | GPT-6.2 Sol |
 | Light | work that needs none | Haiku | GPT-6 Luna |
 
-The model picked in the app's model picker is the orchestrator's; the table picks the subagents' from the same provider. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality first** (the default), **middle ground** or **tokens first**, named in the request or by a `Priority:` line in the project's AGENTS.md. Middle ground is quality first with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Tokens first picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
+The model picked in the app's model picker is the orchestrator's; the table picks the subagents' from the same provider. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality** (the default), **efficient** or **budget**, named in the request or by a `Priority:` line in the project's AGENTS.md. Efficient is quality with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Budget picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
 
 ## Layout
 

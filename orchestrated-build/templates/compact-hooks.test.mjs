@@ -23,7 +23,7 @@ function project(noteText) {
 const NOTE = `# App phase 2: resume point
 
 ## Standing rules
-- Priority: middle ground.
+- Priority: efficient.
 
 ## In flight
 | Work | Agent id | Worktree |

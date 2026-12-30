@@ -4,6 +4,7 @@ The decisions behind the skill's rules, newest first. The rules state only the c
 
 | Date | Decision | Where the rule lives |
 |---|---|---|
+| 30 Dec 2026 | The three priorities are named quality, efficient and budget (Owen). Rows below use the old names: quality first, middle ground and tokens first. What each one changes is the same. | `SKILL.md` Priority |
 | 30 Dec 2026 | One skill for every app and provider (Owen: "make the skill provider agnostic"). The model choice table names tiers, and `apps/` holds what differs: models, agents, hooks, skills, limits. It replaces the separate Codex edition, which differed in 15 of 26 files and still had the review and hand-over rules cut the same day. A test fails when a rule names a model. | `SKILL.md` Token budget, `environment.md`, `apps/`, `tests/apps.test.mjs` |
 | 30 Dec 2026 | A model Owen names during a build holds for that session. "Every subagent on Opus" was one session's choice, saved as a standing rule. | `SKILL.md` Token budget |
 | 30 Dec 2026 | Scripts that are the same in every project have one version here, copied by `sync-scripts.mjs` and checked by checksum in each project's `verify.sh`. Applyr's copies had drifted both ways: its scan covered `.env` values, messages, merges and more key types, and this one failed when git failed. `scan-secrets.sh` does both. | `phases.md` Phase 2, `templates/sync-scripts.mjs`, `templates/scan-secrets.sh` |

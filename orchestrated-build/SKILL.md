@@ -53,17 +53,17 @@ These never bend for tokens or time. Every efficiency rule below (models, readin
 - You read safety-critical diffs yourself.
 - Merges only through the merge gate.
 
-## Priority: quality first, middle ground or tokens first
+## Priority: quality, efficient or budget
 
-Owen sets it per request ("quality first", "middle ground", "tokens first") or per project with a `Priority:` line in its AGENTS.md; with neither it is **quality first**. Record it in the resume note so a hand-over keeps it, and name it in each brief. It turns only these dials; the quality gates hold in all three, because a cheap build that ships a safety bug saves nothing.
+Owen sets it per request by naming the mode ("budget mode", "run this in efficient") or per project with a `Priority:` line in its AGENTS.md; with neither it is **quality**. The names are everyday words, so "make this query efficient" or "add a budget page" sets nothing. Record it in the resume note so a hand-over keeps it, and name it in each brief. It turns only these dials; the quality gates hold in all three, because a cheap build that ships a safety bug saves nothing.
 
-| Dial | Quality first | Middle ground | Tokens first |
+| Dial | Quality | Efficient | Budget |
 |---|---|---|---|
 | A model choice whose condition is unclear (Token budget) | the stronger model | the stronger model | the cheaper one, except on safety-critical work |
-| Effort | `high` for Strong on safety-critical work or an unsettled design; `medium` for the rest | as quality first | `high` for Strong on an unsettled safety-critical design; `medium` for the rest |
+| Effort | `high` for Strong on safety-critical work or an unsettled design; `medium` for the rest | as quality | `high` for Strong on an unsettled safety-critical design; `medium` for the rest |
 | Builders | parallel where files are disjoint; a fix round goes to a fresh fix agent, unless its findings are local and mechanical | parallel where files are disjoint; a fix round goes back to the agent that built or last fixed the branch, unless a safety-critical finding needs a stronger model than it runs on | fewer, run in sequence where their reading overlaps; a builder takes its own fixes, unless one is safety-critical |
 | After a fix round on a queue's safety-critical branches (other branches get no second review) | that round's own re-review before its PR, unless its findings were mechanical | one combined review of the queue's branches merged together, with the blind pass and mutation check, before their PRs; it also catches clashes in shared files | no second review: the orchestrator reads the safety-critical diff and the fix agent's mutation reruns |
-| UI polish | impeccable `audit` and `critique`, `review-animations`, `break-ui` | as quality first | impeccable `audit` |
+| UI polish | impeccable `audit` and `critique`, `review-animations`, `break-ui` | as quality | impeccable `audit` |
 
 The Builders row is the one rule for who takes a fix round (Review and merge, Fixes). Safety-critical work gets the same models, review and mutation check in all three, and the retro's asymmetry holds in all three. So do end-to-end runs (`phases.md` Phase 2): sections chosen by the diff while iterating, the full suite at every gate.
 
@@ -82,7 +82,7 @@ The Builders row is the one rule for who takes a fix round (Review and merge, Fi
   - **The session's own model** is the one Owen picked in the app's model picker, and the table never changes it. The orchestrator belongs on Strong: when the session runs on a lower tier, say so in a line at the start and carry on. When the app can't give an agent its own model, every agent runs on the session's.
   - **A model Owen names during a build** holds for that session only. Put it in the resume note, never in a rule, a memory or this skill, unless he says it should last.
   - **Split to keep Strong small.** A piece with a core that needs Strong and a large settled bulk is split, so only the core runs on it.
-  - **Cap what runs at once.** At most about four agents on a quality-first or middle-ground build, two on tokens first, and none launched once the plan's usage window is past about 70%: a plan limit stops every running agent mid-step, and their suites time each other out on one machine.
+  - **Cap what runs at once.** At most about four agents on a quality or efficient build, two on budget, and none launched once the plan's usage window is past about 70%: a plan limit stops every running agent mid-step, and their suites time each other out on one machine.
   - **Escalate on evidence, never mid-run.** Start each piece at the lowest model these rules allow; a failure moves its next round up one model. Never switch a running agent: it throws away its work.
 - **Read what you vouch for; delegate what you only need a fact from.** Read yourself the SPEC text you rewrite, the options you show the owner, safety-critical diffs and the review findings you accept or reject. A fact you only need (where something is defined, what a page's markup holds, whether a route exists) comes from a read-only subagent, and builders get file paths, never your reading of the files.
 - **Size each builder before launching it.** Its brief names the exact files to read and to change. When it reaches into more than about two subsystems, or its reading alone would take a large share of its context, split it at a contract both halves can test on their own (each against a fake of the other side), committing the contract first as their shared base. When correctness depends on one mind holding the whole piece (a state machine and its gate), don't split it: give it one Strong builder with a staged brief (the contract first, then the implementation in commits) and a progress report once its context passes the compaction line (`pausing.md`), before a compaction could drop its state.
