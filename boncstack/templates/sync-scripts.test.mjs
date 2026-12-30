@@ -57,12 +57,18 @@ test('wires every app to run the scripts, and leaves the hooks and settings of t
   const codex = path.join(dir, '.codex', 'hooks.json');
   const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
   const own = { type: 'command', command: 'node scripts/own.mjs' };
+  const kept = ['scripts/scan-secrets.sh', 'node tools/scripts/merge-gate.mjs --check', 'node scripts/own.mjs && node scripts/guard-main-checkout.mjs'].map(
+    (command) => ({ type: 'command', command }),
+  );
   mkdirSync(path.dirname(claude));
   writeFileSync(
     claude,
     JSON.stringify({
       permissions: { allow: ['Bash(ls)'] },
-      hooks: { PreToolUse: [{ matcher: 'Edit', hooks: [own, { type: 'command', command: 'node old/scripts/guard-main-checkout.mjs' }] }] },
+      hooks: {
+        PreToolUse: [{ matcher: 'Edit', hooks: [own, { type: 'command', command: 'node old/scripts/guard-main-checkout.mjs' }] }],
+        Stop: [{ hooks: kept }],
+      },
     }),
   );
   assert.match(sync().stdout, /hooks missing or different: \.claude\/settings\.json\nhooks missing or different: \.codex\/hooks\.json/);
@@ -71,8 +77,22 @@ test('wires every app to run the scripts, and leaves the hooks and settings of t
   assert.equal(sync().status, 0);
   assert.deepEqual(read(claude).permissions, { allow: ['Bash(ls)'] });
   assert.deepEqual(read(claude).hooks.PreToolUse[0], { matcher: 'Edit', hooks: [own] });
-  assert.equal(JSON.stringify(read(claude)).match(/guard-main-checkout/g).length, 1);
+  assert.deepEqual(read(claude).hooks.Stop, [{ hooks: kept }]);
+  assert.doesNotMatch(JSON.stringify(read(claude)), /old\/scripts/);
   assert.match(read(codex).hooks.PreToolUse[0].matcher, /apply_patch/);
+});
+
+test("stops before it replaces a project's own script that nobody named", (t) => {
+  const { dir, sync } = project(t);
+  const scan = path.join(dir, 'scripts', 'scan-secrets.sh');
+  mkdirSync(path.dirname(scan));
+  writeFileSync(scan, '# mine\n');
+  const refused = sync('--write');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /its own scan-secrets\.sh/);
+  assert.equal(readFileSync(scan, 'utf8'), '# mine\n');
+  assert.equal(existsSync(path.join(dir, 'scripts', 'shared.sha256')), false);
+  assert.equal(sync('--write', 'scan-secrets.sh').status, 0);
 });
 
 test('wires only the scripts a project takes', (t) => {

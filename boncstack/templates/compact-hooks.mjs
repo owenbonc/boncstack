@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 // Past about 10,000 characters (Claude Code) or 2,500 tokens (Codex) a session sees only a preview.
 export const CAP = 9000;
 // The note's sections a session needs to act, most urgent first; the agent log stays in the file.
-export const LIVE = ['Step in progress', 'In flight', 'Next, in order', 'Owner decisions since the spec was agreed', 'Approvals', 'Standing rules', 'State', 'Where things are'];
+export const LIVE = ['Step in progress', 'In flight', 'Next, in order', 'Owner decisions since the spec was agreed', 'Standing rules', 'State', 'Where things are'];
 
 /** @param {string} projectDir */
 export function notePath(projectDir) {
@@ -38,7 +38,7 @@ function projectOf(input) {
 export function summaryInstructions(note) {
   return [
     `This session follows the boncstack skill; its resume note is ${note}.`,
-    'Keep word for word: the Priority, the stage, every In flight row (agent id, worktree, branch, report file), the Step in progress, owner decisions not yet in SPEC, approvals with their scope, and the next step.',
+    'Keep word for word: the Priority, the stage, every In flight row (agent id, worktree, branch, report file), the Step in progress, owner decisions not yet in SPEC, approvals with what they cover, and the next step.',
     'Drop file contents that can be read again.',
   ].join('\n');
 }

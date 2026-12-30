@@ -1,6 +1,6 @@
 # Codex
 
-Checked December 30, 2026, against OpenAI's documentation (learn.chatgpt.com/docs) and by driving CLI 0.180.0 with a scripted model. Marked where neither covers it. The desktop app hasn't been checked: note what doesn't hold in the resume note and fix it here.
+Checked December 30, 2026, against OpenAI's documentation (learn.chatgpt.com/docs) and by driving CLI 0.180.0 with a scripted model. The desktop app hasn't been checked: note what doesn't hold in the resume note and fix it here.
 
 ## Models
 
@@ -49,7 +49,7 @@ In the project's `.codex/hooks.json`:
 - **A worktree's session reads this file from the main checkout, never from the worktree.** The commands run the main checkout's scripts for the same reason. So every worktree, old ones too, gets the hooks once the main checkout has them, and none does while the main checkout sits on a branch without them.
 - Hooks run only once Owen has trusted the project and then reviewed the hooks themselves (`/hooks` in the CLI), and again after any change to them. Until then Codex skips them, and `codex exec` doesn't say so. Check that the guard is on by asking for a harmless write in the main checkout and seeing it refused. While it isn't, check the folder and branch by hand before every write, and re-read the note's live sections after a compaction.
 - A hook that fails lets the call through, unless it exits 2: hence `|| exit 2` on the guard.
-- For a shell command the hook's `cwd` is the command's own folder. For a patch it is the session's.
+- The hook runs in the session's folder. The `cwd` it is given is, for a shell command, the command's own folder.
 - There is no `PreCompact` entry, because Codex ignores that hook's text. The note, not the summary, is what carries over.
 - `SessionStart` output past about 2,500 tokens is shown as a preview, so read the note itself when the sections look cut.
 

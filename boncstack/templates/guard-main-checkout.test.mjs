@@ -29,6 +29,8 @@ const exitCode = (input, from = main) =>
   spawnSync(process.execPath, [path.join(from, 'scripts', 'guard.mjs')], { input: JSON.stringify(input), env: { ...process.env, APP: main } }).status;
 const bash = (command, cwd) => exitCode({ tool_name: 'Bash', tool_input: { command }, cwd });
 const edit = (file, cwd = main) => exitCode({ tool_name: 'Edit', tool_input: { file_path: file }, cwd });
+const refuses = (commands, cwd) => commands.forEach((command) => assert.equal(bash(command, cwd), 2, command));
+const allows = (commands, cwd) => commands.forEach((command) => assert.equal(bash(command, cwd), 0, command));
 const patch = (lines, cwd) =>
   exitCode({ tool_name: 'apply_patch', tool_input: { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') }, cwd });
 
@@ -45,6 +47,24 @@ describe('main-checkout guard', () => {
     for (const file of [path.join(inside, 'README.md'), path.join(beside, 'new', 'file.ts'), path.join(root, 'notes.md')]) {
       assert.equal(edit(file), 0, file);
     }
+  });
+
+  it('covers every editing tool of both apps, and the shell tools', () => {
+    const file = path.join(main, 'README.md');
+    for (const [tool_name, tool_input] of [
+      ['Write', { file_path: file }],
+      ['MultiEdit', { file_path: file }],
+      ['NotebookEdit', { notebook_path: file }],
+      ['Monitor', { command: `rm ${file}` }],
+    ]) {
+      assert.equal(exitCode({ tool_name, tool_input, cwd: beside }), 2, tool_name);
+    }
+    assert.equal(exitCode({ tool_name: 'Read', tool_input: { file_path: file }, cwd: main }), 0);
+  });
+
+  it('lets a session in the main checkout point at its resume note', () => {
+    assert.equal(edit(path.join(main, '.resume-note')), 0);
+    assert.equal(bash('echo /notes/RESUME-x.md > .resume-note', main), 0);
   });
 
   it('refuses a folder that only looks like a worktree', () => {
@@ -145,6 +165,58 @@ describe('main-checkout guard', () => {
     }
   });
 
+  it('keeps track of the folder it stands in', () => {
+    refuses([`cd ${beside} && ls; cd - && rm README.md`, `pushd ${beside}; git pull; popd; git checkout main`, `(cd ${beside}); touch a`], main);
+    allows([`pushd ${main} && ls; popd && git commit -m x`, `(cd ${main} && ls); touch a`], beside);
+  });
+
+  it('reads through wrappers, scripts and what xargs is fed', () => {
+    const file = path.join(main, 'README.md');
+    refuses(
+      [
+        `sudo -u owen git -C ${main} pull`,
+        `env -u FOO git -C ${main} pull`,
+        `timeout -s KILL 30s git -C ${main} pull`,
+        `bash <<'EOF'\ncd ${main}\ngit pull\nEOF`,
+        `eval "rm ${file}"`,
+        `/bin/rm ${file}`,
+        `export D=${main}; rm $D/README.md`,
+        `find ${main}/src -name '*.ts' | xargs sed -i s/a/b/`,
+        `grep -rl a ${main}/src | xargs rm`,
+        `perl -0pi -e s/a/b/ ${file}`,
+        `for f in a b; do cp "$f" "${main}/$f"; done`,
+        `echo x > ${main}/$(date +%s).log`,
+        `rm -rf ../*`,
+        `cp --target-directory=${main} a`,
+        `patch -d ${main} -p1 < x.diff`,
+      ],
+      beside,
+    );
+    refuses(['gh pr checkout 5', 'git bisect start', 'ls | xargs -I {} rm {}', 'patch -p1 < x.diff'], main);
+  });
+
+  it('takes only paths for paths', () => {
+    const file = path.join(beside, 'README.md');
+    allows(
+      [
+        `sed -i '' s/a/b/ ${file}`,
+        `sed -i -e s/a/b/ ${file}`,
+        `perl -pi -e s/a/b/ ${file}`,
+        'perl -Mstrict -ne print README.md',
+        `chmod +x ${file}`,
+        `truncate -s 0 ${file}`,
+        `patch -d ${beside} -p1 < x.diff`,
+        `tee ${beside}/x < README.md`,
+        `find ${beside} -name '*.bak' | xargs rm`,
+        `echo x > ${beside}/$(date +%s).log`,
+        'echo x > /dev/stderr',
+        `cat <<< "a > b"`,
+        `cd ${beside} && apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: README.md\n*** End Patch\nEOF`,
+      ],
+      main,
+    );
+  });
+
   it('refuses stopping processes by name from anywhere, and allows stopping one by its port', () => {
     assert.equal(bash('pkill node', tmpdir()), 2);
     for (const byName of [
@@ -170,6 +242,10 @@ describe('main-checkout guard', () => {
       'grep -rn pkill scripts',
       'pgrep -f next-server',
       'git commit -m "The guard refuses pkill and killall"',
+      'rg -n "pkill|killall" .',
+      'git commit -m "stop using; pkill node"',
+      'pgrep -f x || echo "nothing to kill"',
+      "cat > notes.md <<'EOF'\npkill node\nEOF",
     ]) {
       assert.equal(bash(allowed, beside), 0, allowed);
     }

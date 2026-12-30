@@ -32,6 +32,19 @@ const sums = [...wanted]
   .join('');
 wanted.set('shared.sha256', Buffer.from(sums));
 
+// With no list yet, a script of the same name may be the project's own: only its name on the command line replaces it.
+const own = SHARED.filter((name) => !taken.includes(name));
+const unclaimed = [...wanted].filter(([name, text]) => {
+  const copy = path.join(scripts, name);
+  return listed === null && !named.includes(name) && existsSync(copy) && !readFileSync(copy).equals(text);
+});
+if (write && unclaimed.length > 0) {
+  process.stderr.write(
+    `this project has its own ${unclaimed.map(([name]) => name).join(', ')}: compare them, then name after --write every script it takes\n`,
+  );
+  process.exit(1);
+}
+
 const stale = [];
 for (const [name, text] of wanted) {
   const copy = path.join(scripts, name);
@@ -46,24 +59,20 @@ for (const [name, text] of wanted) {
 
 /** @typedef {{ matcher?: string, hooks: { type: string, command: string }[] }} Group */
 
-const running = (/** @type {string[]} */ names) => (/** @type {{ command?: string }} */ hook) =>
-  names.some((name) => hook.command?.includes(`scripts/${name}`));
+const ours = (/** @type {{ command?: string }} */ hook) =>
+  taken.some((name) => new RegExp(`^node [^;&|]*scripts/${name.replace('.', '\\.')}"?(?: \\|\\| exit 2)?$`).test(hook.command ?? ''));
 const keep = (/** @type {Group[]} */ groups, /** @type {(hook: { command?: string }) => boolean} */ wanted) =>
-  groups.map((group) => ({ ...group, hooks: group.hooks.filter(wanted) })).filter((group) => group.hooks.length > 0);
+  groups.map((group) => ({ ...group, hooks: (group.hooks ?? []).filter(wanted) })).filter((group) => group.hooks.length > 0);
 
-/** A project's file with an app's hooks for the scripts it takes, and none for a shared script it doesn't have. */
-function wire(/** @type {{ hooks?: Record<string, Group[]> }} */ settings, /** @type {Record<string, Group[]>} */ shown) {
-  const replaced = running(SHARED.filter((name) => taken.includes(name) || !existsSync(path.join(scripts, name))));
+/** The project's hooks, with those that only run a script it takes replaced by the ones shown for the app. */
+function wire(/** @type {Record<string, Group[]>} */ now, /** @type {Record<string, Group[]>} */ shown) {
   /** @type {Record<string, Group[]>} */
   const hooks = {};
-  for (const event of new Set([...Object.keys(settings.hooks ?? {}), ...Object.keys(shown)])) {
-    const groups = [
-      ...keep(settings.hooks?.[event] ?? [], (hook) => !replaced(hook)),
-      ...keep(shown[event] ?? [], running(taken)),
-    ];
+  for (const event of new Set([...Object.keys(now), ...Object.keys(shown)])) {
+    const groups = [...keep(now[event] ?? [], (hook) => !ours(hook)), ...keep(shown[event] ?? [], ours)];
     if (groups.length > 0) hooks[event] = groups;
   }
-  return { ...settings, hooks };
+  return hooks;
 }
 
 const apps = new URL('../apps/', import.meta.url);
@@ -71,16 +80,15 @@ for (const app of readdirSync(apps)) {
   const [, file, wiring] = /In the project's `([^`]+)`:\n\n```json\n([\s\S]*?)```/.exec(readFileSync(new URL(app, apps), 'utf8')) ?? [];
   if (!file || !wiring) continue;
   const settings = path.join(root, file);
-  const now = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : { hooks: {} };
-  const next = wire(now, JSON.parse(wiring).hooks);
-  if (isDeepStrictEqual(next.hooks, now.hooks ?? {})) continue;
+  const now = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : {};
+  const hooks = wire(now.hooks ?? {}, JSON.parse(wiring).hooks);
+  if (isDeepStrictEqual(hooks, now.hooks ?? {})) continue;
   stale.push(`hooks missing or different: ${file}`);
   if (!write) continue;
   mkdirSync(path.dirname(settings), { recursive: true });
-  writeFileSync(settings, `${JSON.stringify(next, null, 2)}\n`);
+  writeFileSync(settings, `${JSON.stringify({ ...now, hooks }, null, 2)}\n`);
 }
 process.stdout.write(stale.length > 0 ? `${stale.join('\n')}\n` : 'shared scripts and hooks match\n');
-const own = SHARED.filter((name) => !taken.includes(name));
 if (own.length > 0) process.stdout.write(`the project's own, left alone: ${own.join(', ')}\n`);
 if (stale.length > 0) {
   if (!write) process.exit(1);

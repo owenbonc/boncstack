@@ -22,7 +22,7 @@ Read this, then every file it names, and pick up as `pausing.md` says. Its decis
 |---|---|---|---|---|---|---|
 | | | | | | | |
 
-A builder's report as a message reaches only the session that launched it, so hand over while one runs only when its row names the file its brief told it to write. An agent id works only in the session that launched it. If an agent stopped before finishing: read its report and its worktree's `git log`/`git status`, then start a fresh agent in that worktree with the brief plus "already done: …".
+A builder's report as a message reaches only the session that launched it, so hand over while one runs only when its row names the file its brief told it to write. An agent id works only in the session that launched it. If an agent stopped before finishing: read its report and its worktree's `git log`/`git status`, then start a fresh agent in that worktree with the brief plus "already done: …", its setup step struck out.
 
 ## Step in progress
 Before a compaction (past the compaction line) and when handing over mid-step: what is known, so neither loses anything.
@@ -41,13 +41,8 @@ Before a compaction (past the compaction line) and when handing over mid-step: w
 
 ## Owner decisions since the spec was agreed
 - <decision, in the owner's words where they matter>, written into SPEC? yes/no.
+- Approvals he gave: <his words, what they cover, when they end>. Sleep mode's end when he is back.
 - Open questions waiting on the owner: <numbered, with the recommendation>.
-
-## Approvals
-Only what a row names, only until it ends. Sleep mode's go when the owner is back. With no row, ask.
-| The owner's words | Covers | Given | Ends |
-|---|---|---|---|
-| | | | |
 
 ## Next, in order
 1. …

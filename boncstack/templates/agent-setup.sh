@@ -15,8 +15,10 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch -q origin
-if [ -n "$(git rev-list HEAD --not "$base" --remotes)" ]; then
-  echo 'This branch has commits that are nowhere else: carry on from them, or start another worktree.' >&2
+# An app starts a new worktree from the remote's default branch, so its commits are no one's work.
+default="$(git rev-parse -q --verify origin/HEAD || git rev-parse -q --verify origin/main)"
+if [ -n "$(git rev-list HEAD --not "$base" "$default")" ]; then
+  echo 'This branch already has work: carry on from it, or start another worktree.' >&2
   exit 1
 fi
 git reset -q --hard "$base"

@@ -68,11 +68,19 @@ for (const [app, edit] of [
 
     assert.equal(run(command('PreToolUse'), main, edit('a.txt')).status, 2);
     assert.equal(run(command('PreToolUse'), linked, edit('a.txt')).status, 0);
+    assert.equal(run(command('PreToolUse'), linked, edit(path.join(main, 'a.txt'))).status, 2);
 
     const note = path.join(main, 'note.md');
     writeFileSync(note, '# Note\n\n## Next, in order\n1. Merge auth.\n');
     writeFileSync(path.join(main, '.resume-note'), note);
     const back = run(command('SessionStart'), main, { hook_event_name: 'SessionStart', source: 'compact' });
     assert.match(back.stdout, /Merge auth/);
+
+    // Codex reads its hooks from the main checkout, so they run its scripts whatever branch a worktree is on.
+    const guard = path.join('scripts', 'guard-main-checkout.mjs');
+    rmSync(path.join(linked, guard));
+    assert.equal(run(command('PreToolUse'), linked, edit('a.txt')).status, app.includes('codex') ? 0 : 2);
+    rmSync(path.join(main, guard));
+    assert.equal(run(command('PreToolUse'), main, edit('a.txt')).status, 2);
   });
 }

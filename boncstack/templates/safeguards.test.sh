@@ -32,7 +32,7 @@ echo '[' > "$PERSONAL_PATTERNS"
 reject scripts/verify.sh secrets
 rm "$PERSONAL_PATTERNS" scripts/scan-secrets.sh
 reject scripts/verify.sh secrets
-# agent-setup.sh resets the tree, so it refuses the main checkout and unsaved work.
+# agent-setup.sh resets the tree, so it refuses the main checkout, unsaved work and a branch with work on it.
 reject sh "$here/agent-setup.sh" HEAD
 grep -q "not the main checkout" "$tmp/rejected"
 git worktree add -q -b linked ../linked
@@ -43,7 +43,7 @@ test "$(cat ../linked/new.txt)" = unsaved
 git init -q --bare ../origin.git
 git remote add origin ../origin.git
 git push -q origin HEAD:main
-(cd ../linked && git add new.txt && git commit -qm unpushed && reject sh "$here/agent-setup.sh" origin/main)
-grep -q "nowhere else" "$tmp/rejected"
+(cd ../linked && git add new.txt && git commit -qm unpushed && git push -q origin linked && reject sh "$here/agent-setup.sh" origin/main)
+grep -q "already has work" "$tmp/rejected"
 test "$(git -C ../linked log -1 --format=%s)" = unpushed
 echo 'Safeguards passed'
