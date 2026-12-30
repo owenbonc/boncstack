@@ -24,7 +24,7 @@ When instructions disagree, `SPEC.md` wins, then this file, then your brief, the
 
 ## Skills
 
-`ponytail` (full) for all code. The [boncstack](https://github.com/owenbonc/orchestrator-skill/blob/main/boncstack/SKILL.md) skill's Skills table says what else each kind of work needs (UI, bugs, reviews); an agent uses the ones its brief names.
+`ponytail` (full) for all code. The [boncstack](https://github.com/owenbonc/boncstack/blob/main/boncstack/SKILL.md) skill's Skills table says what else each kind of work needs (UI, bugs, reviews); an agent uses the ones its brief names.
 
 ## Layout
 
