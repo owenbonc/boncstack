@@ -50,7 +50,7 @@ These never bend for tokens or time. Only the hackathon track has its own. Every
 - SPEC agreed, and every behaviour change written into SPEC, before the code.
 - Follow `phases.md` Phase 2. Only public repos with full verification on every PR delegate the suite to CI. Otherwise require local READY.
 - The real thing exercised: the running app, the built artifact on a fixture, and once for real each thing its test harness emulates.
-- The full review (blind pass, commented pass and mutation check) on safety-critical pieces, and one independent review on every other PR (Review and merge).
+- The full review (blind pass, commented pass and mutation check) on safety-critical pieces, one independent review on other non-docs PRs, and your own pass on pure docs PRs (Review and merge).
 - You read safety-critical diffs yourself.
 - Merges only through the merge gate.
 
@@ -95,7 +95,7 @@ The Builders row is the one rule for who takes a fix round (Review and merge, Fi
 
 Every PR, an agent's into a phase branch or a day-to-day one into main:
 
-- **Pure docs PR** (every changed file is `*.md`, none is `SPEC.md`, and none sits under `.github/`): your own `templates/deslop.md` and accuracy pass fills `## Review` directly; no independent subagent is needed. If the repo's CI and merge gate support a docs-only fast path, that suffices in place of the full code suite. Any other changed file (code, tests, scripts, config, `.github/`, or `SPEC.md`) takes the full review and CI rules below, regardless of size or deadline.
+- **Pure docs PR** (every changed file is a root or `docs/` `*.md` file, and none is `SPEC.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or `SKILL.md`): your own `templates/deslop.md` and accuracy pass fills `## Review` directly; no independent subagent is needed. If the repo's CI and merge gate support a docs-only fast path, that suffices in place of the full code suite. Any other changed file (code, tests, scripts, config, `.github/`, skill files, or `SPEC.md`/`AGENTS.md`) takes the full review and CI rules below, regardless of size or deadline.
 - **No safety-critical code: one review.** One fresh Standard subagent with no stake in the code makes one pass on the finished PR's real diff, against the SPEC paragraphs and acceptance criteria the PR touches. It reports behaviour that breaks or misses them first, then comments to cut (`templates/comment-sicko.md`) and code to cut (`ponytail-review`). After its fixes, fresh local checks are enough.
 - **Safety-critical code: the full review.** One fresh Strong subagent reviews in two passes and then runs the mutation check. A comment, commit message or report that says what the code does anchors a reviewer on the claim, so the first pass sees none of them:
   1. **Blind.** Run `node "$SKILL_DIR/templates/strip-comments.mjs" <base> <dir>` (a new folder; it lists the files it can't strip, which the second pass covers) in the branch's worktree and give the reviewer that comment-stripped copy of every changed file, SPEC's rules and the contracts, and nothing else: no builder report, brief, commit messages, PR body or your own conclusions. It reads the connected code it needs from the stripped copy or the repo's unchanged files, and writes its correctness and safety findings (by file and symbol, since the copy's line numbers differ) before it opens the real diff.
