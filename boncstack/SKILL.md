@@ -16,7 +16,7 @@ Beside this file: `phases.md` (a new project or phase), `hackathon.md` (a hard d
 
 | Request | Track |
 |---|---|
-| A quick edit or question: one obvious change, no design choice | Just do it. |
+| A quick edit or question: one obvious change, no design choice | Just do it (pure docs PRs follow Review and merge's own-pass rule). |
 | One theme: a feature, a UI pass, a refactor | Change track |
 | A bug | Bug track |
 | Several independent changes at once | Queue: one session per change |
@@ -95,6 +95,7 @@ The Builders row is the one rule for who takes a fix round (Review and merge, Fi
 
 Every PR, an agent's into a phase branch or a day-to-day one into main:
 
+- **Pure docs PR** (every changed file is `*.md`, none is `SPEC.md`, and none sits under `.github/`): your own `templates/deslop.md` and accuracy pass fills `## Review` directly; no independent subagent is needed. If the repo's CI and merge gate support a docs-only fast path, that suffices in place of the full code suite. Any other changed file (code, tests, scripts, config, `.github/`, or `SPEC.md`) takes the full review and CI rules below, regardless of size or deadline.
 - **No safety-critical code: one review.** One fresh Standard subagent with no stake in the code makes one pass on the finished PR's real diff, against the SPEC paragraphs and acceptance criteria the PR touches. It reports behaviour that breaks or misses them first, then comments to cut (`templates/comment-sicko.md`) and code to cut (`ponytail-review`). After its fixes, fresh local checks are enough.
 - **Safety-critical code: the full review.** One fresh Strong subagent reviews in two passes and then runs the mutation check. A comment, commit message or report that says what the code does anchors a reviewer on the claim, so the first pass sees none of them:
   1. **Blind.** Run `node "$SKILL_DIR/templates/strip-comments.mjs" <base> <dir>` (a new folder; it lists the files it can't strip, which the second pass covers) in the branch's worktree and give the reviewer that comment-stripped copy of every changed file, SPEC's rules and the contracts, and nothing else: no builder report, brief, commit messages, PR body or your own conclusions. It reads the connected code it needs from the stripped copy or the repo's unchanged files, and writes its correctness and safety findings (by file and symbol, since the copy's line numbers differ) before it opens the real diff.
