@@ -6,11 +6,11 @@ Checked December 31, 2026, against Antigravity's built-in customization and mode
 
 | Tier | Model | At launch |
 |---|---|---|
-| Strong | Gemini 4 Carbon, or Gemini 4 Neon at `High` when Carbon isn't offered | `Model: "Gemini Carbon (High)"` (safety-critical or unsettled design) or `"Gemini Carbon (Medium)"` |
+| Strong | Gemini 4 Neon (`High`, or `XHigh` on safety-critical or unsettled design); Gemini 4 Carbon (`High` or `Medium`) only when the session started on Carbon, Owen asks for it, or a task failed on Neon | `Model: "Gemini Neon (High)"` / `"Gemini Neon (XHigh)"` (or `"Gemini Carbon (High)"` when the session is on Carbon) |
 | Standard | Gemini 4 Neon | `Model: "Gemini Neon (Medium)"` |
 | Light | Gemini 4 Hydrogen, or `flash` / `flash_lite` when named tiers aren't listed | `Model: "Gemini Hydrogen (Medium)"` |
 
-**Effort.** Thinking level is built into the `Model` string (`Low`, `Medium`, `High` on Carbon; `Low`, `Medium`, `High`, `XHigh` on Neon and Hydrogen). Pass an explicit model-and-level string on every `invoke_subagent` call: omitting `Model` defaults to `inherit`, which runs Light and Standard tasks on Strong. The tool's own text says to default to `inherit` unless the user asks: Owen asks, through this skill.
+**Effort.** Thinking level is built into the `Model` string (`Low`, `Medium`, `High`, `XHigh` on Neon and Hydrogen; `Low`, `Medium`, `High` on Carbon). Pass an explicit model-and-level string on every `invoke_subagent` call: omitting `Model` defaults to `inherit`, which runs Light and Standard tasks on Strong. A session opened on `Gemini Neon (High)` is already on Strong, so do not escalate subagents to Carbon unless the session itself started on Carbon, Owen asks for it, or a Neon round failed. The tool's own text says to default to `inherit` unless the user asks: Owen asks, through this skill.
 
 ## Agents
 
