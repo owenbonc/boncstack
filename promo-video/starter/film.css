@@ -1,0 +1,32 @@
+/* Swap these for the product's own colors and font. */
+:root { --ground: #fcfcfd; --ink: #26242c; --ink-2: #6a6675; --line: #e6e4ea; --accent: #8eb7ff; --bg: linear-gradient(115deg, #dfe6ff, #a9c0ff); --font: 'Inter'; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body, #root { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
+#root { position: relative; font-family: var(--font), sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+#film, .scene, #bg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+.scene { overflow: hidden; }
+#bg { background: var(--bg); }
+
+/* a sentence, and the piece of the app that stands in for a word */
+.l { display: inline-block; white-space: pre; }
+.sn { display: flex; justify-content: center; align-items: center; gap: 21px; font-size: 80px; font-weight: 600; letter-spacing: -0.04em; line-height: 108px; white-space: nowrap; }
+.pl { height: 108px; padding: 0 24px; border-radius: 28px; border: 2px solid var(--line); background: #fff; box-shadow: 0 24px 50px -22px rgb(40 40 70 / 38%); overflow: hidden; }
+.whl { display: inline-block; position: relative; height: 1em; } .whl::after { content: '\200b'; }
+.whl b { position: absolute; left: 0; top: 0; font-weight: 600; white-space: nowrap; backface-visibility: hidden; }
+
+/* the app's window, 1360 by 850 */
+.scene.win { inset: auto; left: 0; top: 0; width: 1360px; height: 850px; border-radius: 16px; background: #fff; transform-origin: 0 0; box-shadow: 0 30px 80px -30px rgb(40 40 70 / 45%); font-size: 16px; }
+.win h2 { position: absolute; left: 40px; top: 32px; font-size: 22px; font-weight: 600; }
+.card { position: absolute; left: 40px; top: 90px; width: 560px; height: 230px; padding: 20px 24px; border-radius: 16px; line-height: 44px; }
+.card p { border-top: 1px solid var(--line); color: var(--ink-2); }
+.btn { position: absolute; right: 24px; bottom: 20px; padding: 10px 26px; border-radius: 10px; background: var(--accent); font-weight: 600; }
+
+#spot { position: absolute; box-shadow: 0 0 0 2px var(--line), 0 0 0 3000px var(--ground); }
+#lines p { position: absolute; left: 0; right: 0; text-align: center; font-size: 56px; font-weight: 600; letter-spacing: -0.035em; line-height: 66px; white-space: nowrap; }
+#ring { position: absolute; left: -48px; top: -48px; width: 96px; height: 96px; border-radius: 50%; border: 7px solid var(--ink-2); opacity: 0; }
+#cur { position: absolute; left: 0; top: 0; width: 84px; height: 84px; transform-origin: 14% 8%; filter: drop-shadow(0 8px 10px rgb(30 25 50 / 32%)); }
+
+/* the end card: the name keeps the sentence's size */
+#mark { position: absolute; left: 0; top: 496px; width: 88px; height: 88px; border-radius: 22px; background: var(--bg); }
+#name { position: absolute; left: 0; top: 500px; font-size: 80px; font-weight: 600; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+#tag { position: absolute; left: 0; right: 0; top: 616px; text-align: center; font-size: 40px; font-weight: 500; letter-spacing: -0.03em; }

@@ -1,6 +1,6 @@
 # boncstack
 
-My default workflow for agentic coding projects, as one skill for Claude Code, Codex or any other agent. A second skill, [`icm-architect`](icm-architect/README.md), designs, audits or reorganizes a workspace so that its structure tells an agent what to read and when. The `boncstack` skill makes the agent the orchestrator: it owns the spec, the contracts, the merges and the final verification, while subagents write most of the code and I make the decisions.
+My default workflow for agentic coding projects, as one skill for Claude Code, Codex or any other agent. A second skill, [`icm-architect`](icm-architect/README.md), designs, audits or reorganizes a workspace so that its structure tells an agent what to read and when. A third, [`promo-video`](promo-video/SKILL.md), makes ads and walkthrough videos of my products. The `boncstack` skill makes the agent the orchestrator: it owns the spec, the contracts, the merges and the final verification, while subagents write most of the code and I make the decisions.
 
 ## How it works
 
@@ -92,22 +92,29 @@ boncstack/
                  briefs, the hand-over note and the module map; and tools run from here:
                  strip-comments.mjs (the blind review's copy), clean-worktrees.mjs
 icm-architect/   the workspace skill, MIT-licensed by Jake Van Clief
+promo-video/
+  SKILL.md       what to ask me first, the steps, how to take feedback
+  style.md       my taste: look, motion, words, the comparison, the ending, sound
+  build.md       the technique, timing and traps
+  starter/       a 15 second film that already runs, to copy
+  example/       the Ceteris ad's storyboard and sound scripts, without its music
+  scripts/       stills, render and checks
 tests/           that the rules stay neutral and each app's hooks work (not installed)
 ```
 
 ## Install
 
-Keep one clone and link both skills from it into each app's skills folder, so they all run the same version:
+Keep one clone and link all three skills from it into each app's skills folder, so they all run the same version:
 
 ```bash
 git clone https://github.com/owenbonc/boncstack ~/repos/boncstack
 mkdir -p ~/.claude/skills ~/.agents/skills
 for skills in ~/.claude/skills ~/.agents/skills; do   # Claude Code, then Codex
-  ln -s ~/repos/boncstack/boncstack ~/repos/boncstack/icm-architect "$skills/"
+  ln -s ~/repos/boncstack/{boncstack,icm-architect,promo-video} "$skills/"
 done
 ```
 
-If a `boncstack` or `icm-architect` folder is already there, move it out of the skills folder first, or `ln` fails or links to the wrong place. Move out `orchestrated-build` and `hackathon-build` too, which this skill replaces. To update every app at once, run `git -C ~/repos/boncstack pull`.
+If a `boncstack`, `icm-architect` or `promo-video` folder is already there, move it out of the skills folder first, or `ln` fails or links to the wrong place. Move out `orchestrated-build` and `hackathon-build` too, which this skill replaces. To update every app at once, run `git -C ~/repos/boncstack pull`.
 
 Codex shows skills by name only, so tell it when to use them. Keep one global instructions file for every app, `~/.agents/AGENTS.md`, and point each app at it: `ln -s ~/.agents/AGENTS.md ~/.codex/AGENTS.md`, and the line `@~/.agents/AGENTS.md` in `~/.claude/CLAUDE.md`.
 
@@ -120,5 +127,7 @@ To add an app, answer the questions in `boncstack/apps/other.md` in a new file b
 The skill calls other skills by name and expects them to be installed: `grilling`, `diagnosing-bugs`, `tdd` (mattpocock/skills); `ponytail` and `ponytail-review`; pstack's `poteto-mode` principles; `impeccable` and Emil Kowalski's UI skills for UI work; `thermo-nuclear-code-quality-review`; and the provider's API skill (`claude-api`, `openai-docs`). Comment Sicko and deslop are bundled in `templates/`.
 
 The plugins come from the marketplaces `DietrichGebert/ponytail`, `cursor/plugins` (pstack), `pbakaus/impeccable` and `mattpocock/skills`. For Emil's skills, run `npx skills@latest add emilkowalski/skills`. The thermo-nuclear review is the `cursor-team-kit/skills/thermo-nuclear-code-quality-review` folder of `cursor/plugins`, copied into your app's skills folder.
+
+`promo-video` needs the `hyperframes` skill (`heygen-com/hyperframes`), `ffmpeg`, `ffprobe`, Node and `uv`. Its starter includes GSAP under [GSAP's own license](https://gsap.com/standard-license).
 
 It is written for my setup (identity, GitHub account, Notion rules in the standing rules of `SKILL.md`), so edit those before reusing it.
