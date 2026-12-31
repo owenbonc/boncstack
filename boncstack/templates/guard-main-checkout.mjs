@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hook before a tool call: the owner's live app runs from the main checkout, so no session edits files or
 // moves branches there (work happens in worktrees), and no session anywhere stops processes by name.
-// Works in Claude Code and Codex, wired as the boncstack skill's apps/ files show.
+// Works in Claude Code, Codex and Antigravity, wired as the boncstack skill's apps/ files show.
 // A guardrail against slips, not a boundary. It reads a shell command as text and is blunt about it: one that
 // changes files is refused when it stands in the main checkout or names a path there, even when the change lands
 // elsewhere. Only a redirect is judged by its own target. A write made by a program (`python -c`, `make`, `pnpm install`), by a script on a pipe, through a
@@ -21,7 +21,13 @@ const WRITES = [
   /^git(?:\s+(?:-[Cc]|--work-tree|--git-dir)\s+\S+|\s+-(?!(?:[Cc]|-work-tree|-git-dir)\s)\S+)*\s+(?:add|am|apply|bisect|checkout|cherry-pick|clean|commit|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash(?!\s+(?:list|show))|switch)(?=\s|$)/,
 ];
 
+let antigravity = false;
+
 function refuse(message) {
+  if (antigravity) {
+    process.stdout.write(`${JSON.stringify({ decision: 'deny', reason: message })}\n`);
+    process.exit(0);
+  }
   process.stderr.write(`${message}\n`);
   process.exit(2);
 }
@@ -130,14 +136,19 @@ function patched(patch) {
 
 function run() {
   const input = JSON.parse(readFileSync(0, 'utf8'));
+  antigravity = Boolean(input.toolCall) || input.hookEventName === 'PreToolUse';
   const cwd = input.cwd ?? process.cwd();
-  const args = input.tool_input ?? {};
+  const name = antigravity ? input.toolCall?.name : input.tool_name;
+  const args = antigravity ? (input.toolCall?.args ?? {}) : (input.tool_input ?? {});
   const main = mainCheckout();
   let targets = [];
-  if (input.tool_name === 'Bash' || input.tool_name === 'Monitor') targets = shellTargets(args.command ?? '', cwd, main);
-  else if (input.tool_name === 'apply_patch') targets = patched(args.command ?? '');
-  else if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
+  if (name === 'Bash' || name === 'Monitor') targets = shellTargets(args.command ?? '', cwd, main);
+  else if (name === 'run_command') targets = shellTargets(args.CommandLine ?? '', cwd, main);
+  else if (name === 'apply_patch') targets = patched(args.command ?? '');
+  else if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) {
     targets = [args.file_path ?? args.notebook_path ?? '.'];
+  } else if (['edit_file', 'write_file'].includes(name)) {
+    targets = [args.Path ?? '.'];
   }
   if (targets.some((target) => inMain(path.resolve(cwd, target), main))) {
     refuse(
@@ -146,7 +157,7 @@ function run() {
   }
 }
 
-// Both apps let a call through when its hook fails, so a guard that can't tell refuses.
+// Apps let a call through when its hook fails, so a guard that can't tell refuses.
 try {
   run();
 } catch (error) {

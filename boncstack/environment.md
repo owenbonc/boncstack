@@ -6,6 +6,7 @@ The rules say what to do; your app's file says how to do it there. Read the one 
 |---|---|
 | Claude Code, in the terminal, the Claude desktop app or the cloud | `apps/claude-code.md` |
 | Codex, in the app, the CLI or an IDE | `apps/codex.md` |
+| Google Antigravity, in the app, the CLI or an IDE | `apps/antigravity.md` |
 | Anything else | `apps/other.md` |
 
 An app file answers the same questions in every app: which models fill the tiers, how to launch and message an agent and keep it in its own worktree, what a session can read about its context and usage, how compaction and the hooks work, where skills live, and how to open sessions and PRs. When an app changes, change its file and nothing else. A rule that names one app's model, tool or path belongs there too.

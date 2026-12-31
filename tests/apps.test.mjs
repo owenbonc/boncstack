@@ -11,7 +11,7 @@ const read = (file) => readFileSync(path.join(skill, file), 'utf8');
 const files = readdirSync(skill, { recursive: true }).filter((file) => file.endsWith('.md'));
 
 test('only the app files name a model or an app-only tool', () => {
-  const bound = /\b(?:Opus|Sonnet|Haiku|Astra|Luna|GPT-\d|SendMessage|spawn_agent)\b|~\/\.(?:claude|codex)\/|isolation: "worktree"/;
+  const bound = /\b(?:Opus|Sonnet|Haiku|Astra|Luna|GPT-\d|Carbon|Neon|Hydrogen|SendMessage|spawn_agent|invoke_subagent)\b|~\/\.(?:claude|codex|gemini)\/|isolation: "worktree"/;
   for (const file of files.filter((name) => !name.startsWith('apps'))) {
     read(file).split('\n').forEach((line, i) => assert.doesNotMatch(line, bound, `${file}:${i + 1}`));
   }
@@ -19,9 +19,9 @@ test('only the app files name a model or an app-only tool', () => {
 
 test('every app file fills all three tiers and is listed in environment.md', () => {
   const apps = files.filter((name) => name.startsWith('apps'));
-  assert.deepEqual(apps.map((name) => path.basename(name)).sort(), ['claude-code.md', 'codex.md', 'other.md']);
+  assert.deepEqual(apps.map((name) => path.basename(name)).sort(), ['antigravity.md', 'claude-code.md', 'codex.md', 'other.md']);
   for (const app of apps) assert.ok(read('environment.md').includes(`apps/${path.basename(app)}`), app);
-  for (const app of ['apps/claude-code.md', 'apps/codex.md']) {
+  for (const app of ['apps/antigravity.md', 'apps/claude-code.md', 'apps/codex.md']) {
     for (const tier of ['Strong', 'Standard', 'Light']) assert.match(read(app), new RegExp(`^\\| ${tier} \\| \\S`, 'm'), app);
   }
 });
@@ -84,3 +84,46 @@ for (const [app, edit] of [
     assert.equal(run(command('PreToolUse'), main, edit('a.txt')).status, 2);
   });
 }
+
+test('apps/antigravity.md: its hook command guards the main checkout via JSON deny', (t) => {
+  const main = realpathSync(mkdtempSync(path.join(tmpdir(), 'app hooks-')));
+  const linked = `${main} linked`;
+  t.after(() => [main, linked].forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+  const git = (...args) => execFileSync('git', ['-C', main, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args]);
+  git('init', '-q');
+  execFileSync('node', [path.join(skill, 'templates', 'sync-scripts.mjs'), '--write'], { cwd: main });
+  mkdirSync(path.join(main, 'src'));
+  writeFileSync(path.join(main, 'src', 'a.txt'), 'a\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('worktree', 'add', '-q', '-b', 'work', linked);
+  const parsed = JSON.parse(/```json\n([\s\S]*?)```/.exec(read('apps/antigravity.md'))[1]);
+  const command = parsed['guard-main-checkout'].PreToolUse[0].hooks[0].command;
+  const run = (root, toolCall) =>
+    spawnSync('sh', ['-c', command], {
+      cwd: path.join(root, 'src'),
+      input: JSON.stringify({ cwd: path.join(root, 'src'), hookEventName: 'PreToolUse', toolCall }),
+      encoding: 'utf8',
+    });
+
+  const blocked = run(main, { name: 'edit_file', args: { Path: path.join(main, 'src', 'a.txt') } });
+  assert.equal(blocked.status, 0);
+  assert.equal(JSON.parse(blocked.stdout).decision, 'deny');
+
+  const allowed = run(linked, { name: 'edit_file', args: { Path: path.join(linked, 'src', 'a.txt') } });
+  assert.equal(allowed.status, 0);
+  assert.equal(allowed.stdout, '');
+
+  const crossEdit = run(linked, { name: 'edit_file', args: { Path: path.join(main, 'src', 'a.txt') } });
+  assert.equal(crossEdit.status, 0);
+  assert.equal(JSON.parse(crossEdit.stdout).decision, 'deny');
+
+  const mainShell = run(main, { name: 'run_command', args: { CommandLine: 'rm a.txt' } });
+  assert.equal(mainShell.status, 0);
+  assert.equal(JSON.parse(mainShell.stdout).decision, 'deny');
+
+  rmSync(path.join(linked, 'scripts', 'guard-main-checkout.mjs'));
+  const stillAllowed = run(linked, { name: 'edit_file', args: { Path: path.join(linked, 'src', 'a.txt') } });
+  assert.equal(stillAllowed.status, 0);
+  assert.equal(stillAllowed.stdout, '');
+});
