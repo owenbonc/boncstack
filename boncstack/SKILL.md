@@ -105,7 +105,7 @@ Every PR, an agent's into a phase branch or a day-to-day one into main:
 - **Judge each Comment Sicko finding yourself.** A comment that admits a workaround gets its root cause fixed, or its constraint encoded as a type, test or lint. Keep SPEC section references (`SPEC §5.5`), safety-rule anchors and ponytail's `shortcut:` comments.
 - **Fixes** on an agent's PR go back to its builder in a message when Priority's Builders row allows; otherwise brief a fresh fix agent on top of `common.md`, its model chosen by the rules in Token budget: Strong when any finding it fixes is safety-critical or a fix round on the same piece already left gaps, Standard when every finding is mechanical (comment deletions, lint, renames, moves). A round with both splits only if the files are disjoint; otherwise it runs on Strong. A fix round on safety-critical code whose findings span more than one module is split at a contract before it starts (as builders are, Token budget), so each half reaches verify and the end-to-end suite inside its context; a round that stops before verify isn't done. On your own change, fix them yourself.
 - **The PR body's `## Review` section** fills one line each: `- deslop:` (from the builder's report or your own pass), `- no-comments:` and `- ponytail-review:` (from the review; on safety-critical code the ponytail-review line also names the blind pass's findings and the mutation check's result).
-- **Merge** as soon as CI is green and the review's findings are settled, without asking Owen, and only with `node scripts/merge-gate.mjs <pr> <owner/repo>`, never `gh pr merge`. A red check stops the merge. This is the one merge rule: `phases.md` Phase 6 adds what a phase needs before it merges into main, and in sleep mode PRs wait at green for him.
+- **Merge** only after CI is green, the review's findings are settled, and Owen has given his go-ahead to merge, using `node scripts/merge-gate.mjs <pr> <owner/repo>`, never `gh pr merge`. A red check stops the merge. Pushing branches and opening PRs on Owen's repos need no go-ahead first; stop each PR at green CI with its `## Review` lines filled and ask Owen before merging. This is the one merge rule: `phases.md` Phase 6 adds what a phase needs before it merges into main, and in sleep mode PRs wait at green for him.
 
 ## Day-to-day work
 
@@ -119,7 +119,7 @@ After the first phase, most work is a stream of single-theme changes. Each gets 
 4. Settle visual changes before code: show two or three options side by side (a page, a scratch route or screenshots), let Owen pick, then build the pick, linking the option he picked in every brief that builds it and checking the result against it rather than against a description of it. The PR body carries before and after screenshots; in a private repo, push them to an orphan `pr-shots/<branch>` branch (`git hash-object -w`, `mktree`, `commit-tree`, so no checkout moves) and embed them by that commit's SHA.
 5. Test the risky logic, then exercise the real thing.
 6. Once `scripts/verify.sh` prints READY, follow `templates/deslop.md` on your diff against main, then run the review (Review and merge). Fix what holds up and fill the PR's `## Review` lines.
-7. Open the PR, watch its CI, then merge it (Review and merge).
+7. Open the PR, watch its CI, then ask Owen before merging (Review and merge).
 
 ### Bug track
 
@@ -131,7 +131,7 @@ After the first phase, most work is a stream of single-theme changes. Each gets 
 
 - When Owen lists several changes that touch different files, start one session per change, each in its own worktree. Its brief names its files, its track and what done looks like. Changes that touch the same files go one after another in a single session.
 - This session keeps the queue in the resume note: each change's session, branch, PR and state.
-- Merge in the order the PRs go green. When a later branch conflicts, merge main into it.
+- Once Owen approves merging, merge in the order the PRs go green. When a later branch conflicts, merge main into it.
 
 ### Close each PR with a retro line
 
@@ -159,7 +159,7 @@ When the owner says they're going to sleep or will be away for hours and the wor
 - Never code for backwards compatibility. Comments state the current truth only.
 - Commit as `Owen Yan <100368790+owenbonc@users.noreply.github.com>` (repo-local `git config`), with no agent's co-author trailers and no "Generated with" footers, an app's defaults included: Owen is the sole credited author. Push with `git -c credential.helper='!gh auth git-credential' push` when plain https auth fails.
 - Never commit secrets, `.env`, local data, or personal content (CVs, emails, Notion pages). Fixtures are synthetic or trimmed public data.
-- Outward actions (pushing, posting, sending, writing to the owner's Notion or email) need the owner's go-ahead the first time in a project. Say what you'll do before doing it.
+- Pushing branches and opening PRs on Owen's repos are allowed without asking; merging always needs his yes. Other outward actions (posting, sending, writing to the owner's Notion or email) need his go-ahead the first time in a project. Say what you'll do before doing it.
 - Each skill has one home. One with its own repo lives on GitHub, with no edition per app or provider. Its Notion page and claude.ai upload are short pointers to it: never fill them back in with the full skill. After a merge, `git pull` in the clone updates every app linked to it (the repo's README, Install). A pointer changes only when the skill's description or address does. A skill with no repo lives in Notion.
 - The owner's Notion: use the attached Notion connector (its `notion-*` tools); a second Notion MCP, such as makenotion's plugin, is the same hosted server again. Fetch a database's schema (`notion-fetch`) before writing a row, and use its exact property names and options. An app that reads Notion finds its databases by data source id and its properties by name, so never duplicate a database, rename a property or option, or move a database away from the page its integration is connected to without changing the app with it. Prefer trash (restorable for 30 days) to deletion, and back up before a bulk change.
 - Clean up worktrees after each PR merge, at each hand-over, and when disk is under about 10 GB: from any checkout, `node "$SKILL_DIR/templates/clean-worktrees.mjs"` reports what would go and why the rest stay. Adding `--apply --notes <durable folder>` (plus `--port <n>` for a live app) removes only worktrees already on `origin/main` where no process has its cwd. Every untracked file moves to that folder first, an ignored file that isn't regenerable by name keeps the worktree, and the ignored files that go are printed. The folder has to outlive the session, so never a session's notes folder. An exit of 1 means stop and look.

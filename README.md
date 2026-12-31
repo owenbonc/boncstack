@@ -36,7 +36,7 @@ flowchart TD
     BL --> RV[Comment Sicko and ponytail-review on the real diff]
     RV --> MU[Mutation check of the safety guards]
     MU --> PR[PR with filled Review section]
-    PR --> M[merge-gate once CI is green]
+    PR --> M[ask Owen, then merge-gate at green]
 ```
 
 | Request | Track |
@@ -58,7 +58,7 @@ The phases (`phases.md`):
 5. Independent review of the whole phase against the spec
 6. Ship
 
-Every PR gets an independent review. An ordinary change gets one pass on the real diff, against the spec. Safety-critical code gets the full set: a blind first pass on a comment-stripped copy (`templates/strip-comments.mjs`), so no comment, commit message or builder report anchors the reviewer; then Comment Sicko and `ponytail-review` on the real diff; then a mutation check that breaks each safety guard in turn, where a break no test catches gets its test before merge. The PR fills its `## Review` section and merges through `scripts/merge-gate.mjs` as soon as CI is green, without waiting for me. Long sessions compact as often as they need, with hooks that tell the summary what to keep and put the resume note back, and a build continues in a fresh session per stage.
+Every PR gets an independent review. An ordinary change gets one pass on the real diff, against the spec. Safety-critical code gets the full set: a blind first pass on a comment-stripped copy (`templates/strip-comments.mjs`), so no comment, commit message or builder report anchors the reviewer; then Comment Sicko and `ponytail-review` on the real diff; then a mutation check that breaks each safety guard in turn, where a break no test catches gets its test before merge. The PR fills its `## Review` section, waits at green CI for my yes, and merges through `scripts/merge-gate.mjs`. Long sessions compact as often as they need, with hooks that tell the summary what to keep and put the resume note back, and a build continues in a fresh session per stage.
 
 Ask it to carry on while you sleep and it runs in sleep mode: it works what doesn't need you, merges nothing, stops every PR at green, waits out the usage limit on a timer, and logs the night in `MORNING.md`, with a plain summary on top.
 
