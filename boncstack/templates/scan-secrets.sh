@@ -114,7 +114,11 @@ fi
 [ -z "$hits$stored$unread$envs$mine" ] && exit 0
 # A reported path or tag can itself contain a secret.
 redact() {
-  if [ -n "$stored" ]; then node -e "$env_patterns" redact 2>/dev/null; else cat; fi
+  if [ -f .env ] && [ -z "$unread" ]; then
+    node -e "$env_patterns" redact 2>/dev/null
+  else
+    cat
+  fi
 }
 {
   [ -n "$unread" ] && printf '%s\n' "$unread"

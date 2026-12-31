@@ -148,8 +148,9 @@ describe('scan-secrets.sh', () => {
   it('redacts a key in a reported path or tag name', () => {
     const key = 'rk_live_' + 'A1b2C3'.repeat(4);
     const password = 'App$9pass';
-    repoWith({ [key]: key, [password]: key }, `DSN=redis://:${password}@localhost`);
+    repoWith({ [key]: key }, `DSN=redis://:${password}@localhost`);
     git('tag', '-a', key, '-m', key);
+    git('tag', '-a', password, '-m', key);
     const { passed, output } = scan();
     assert.equal(passed, false);
     assert.ok(!output.includes(key) && !output.includes(password));

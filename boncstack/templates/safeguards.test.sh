@@ -44,33 +44,63 @@ shasum -a 256 scripts/scan-secrets.sh > scripts/shared.sha256
 #!/bin/bash
 echo poll >> "$POLLS"
 case $(wc -l < "$POLLS" | tr -d ' ') in
-  1) echo "$HOLDER" > "$VERIFY_LOCK/pid" ;;
-  2) test "$(cat "$VERIFY_LOCK/pid")" = "$HOLDER" ;;
+  1) mv "$VERIFY_LOCK" "$VERIFY_LOCK.old" && mkdir "$VERIFY_LOCK" ;;
+  2) echo "$HOLDER" > "$VERIFY_LOCK/pid" ;;
+  3) test "$(cat "$VERIFY_LOCK/pid")" = "$HOLDER" ;;
   *) rm -f "$VERIFY_LOCK/pid" && rmdir "$VERIFY_LOCK" ;;
 esac
 SH
   chmod +x ../bin/sleep
   mkdir "$VERIFY_LOCK"
-  scripts/verify.sh > ../wait-log 2>&1 &
+  VERIFY_LOCK=../verify.lock scripts/verify.sh > ../wait-log 2>&1 &
   waiter=$!
   wait "$waiter"
+  rmdir "$VERIFY_LOCK.old"
+  test -z "$(find "$tmp" -name 'verify.lock.*')"
   test ! -e "$VERIFY_LOCK"
   mkdir "$VERIFY_LOCK"
   echo "$waiter" > "$VERIFY_LOCK/pid"
   scripts/verify.sh
   test ! -e "$VERIFY_LOCK"
-  test "$(wc -l < ../polls)" -eq 3
+  test "$(wc -l < ../polls)" -eq 4
   mkdir "$VERIFY_LOCK"
   touch "$VERIFY_LOCK/pid"
   scripts/verify.sh
   test ! -e "$VERIFY_LOCK"
-  test "$(wc -l < ../polls)" -eq 3
-  test "$(grep -Fc "$VERIFY_LOCK" ../wait-log)" = 1
-  grep -Fq "Waiting for PID $HOLDER to release $VERIFY_LOCK" ../wait-log
+  test "$(wc -l < ../polls)" -eq 4
+  test "$(grep -Fc 'verify.lock' ../wait-log)" = 1
+  grep -Fq "Waiting for PID $HOLDER to release $(git rev-parse --show-toplevel)/../verify.lock" ../wait-log
+  cat > ../bin/cat <<'SH'
+#!/bin/bash
+/bin/cat "$@"
+if [ -e "$VERIFY_LOCK/swap" ]; then
+  case $(/bin/cat "$VERIFY_LOCK/swap") in
+    before) ;;
+    after) [ . -ef "$VERIFY_LOCK" ] || exit 0 ;;
+  esac
+  mv "$VERIFY_LOCK" "$VERIFY_LOCK.old" && mkdir "$VERIFY_LOCK"
+  echo "$HOLDER" > "$VERIFY_LOCK/pid"
+fi
+SH
+  chmod +x ../bin/cat
+  for swap in before after; do
+    mkdir "$VERIFY_LOCK"
+    echo "$waiter" > "$VERIFY_LOCK/pid"
+    echo "$swap" > "$VERIFY_LOCK/swap"
+    scripts/verify.sh > ../swap-log 2>&1
+    grep -Fq "Waiting for PID $HOLDER" ../swap-log
+    rm -f "$VERIFY_LOCK.old/pid" "$VERIFY_LOCK.old/swap"
+    rmdir "$VERIFY_LOCK.old"
+  done
+  rm ../bin/cat
   touch ../terminate
   reject scripts/verify.sh
   test ! -e "$VERIFY_LOCK"
   rm ../terminate
+  touch "$VERIFY_LOCK"
+  reject scripts/verify.sh
+  grep -q "Cannot acquire" ../rejected
+  rm "$VERIFY_LOCK"
   mkdir ../target
   ln -s "$tmp/target" "$VERIFY_LOCK"
   reject scripts/verify.sh
