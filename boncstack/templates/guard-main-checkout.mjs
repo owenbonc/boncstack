@@ -65,19 +65,60 @@ const inMain = (target, main) =>
 
 const SPACE = '\x1f';
 
+function keepOuterSpaces(text, unwrap) {
+  let out = '';
+  for (let i = 0; i < text.length; ) {
+    if (text[i] === '$' && text[i + 1] === '(') {
+      let depth = 1;
+      const start = i + 2;
+      for (i = start; i < text.length && depth > 0; i++) {
+        if (text[i] === '(') depth++;
+        else if (text[i] === ')') depth--;
+      }
+      out += depth === 0 ? `$(${unwrap(text.slice(start, i - 1))})` : `$(${unwrap(text.slice(start))}`;
+    } else if (text[i] === '`') {
+      const end = text.indexOf('`', i + 1);
+      if (end === -1) {
+        out += `\`${unwrap(text.slice(i + 1))}`;
+        break;
+      }
+      out += `\`${unwrap(text.slice(i + 1, end))}\``;
+      i = end + 1;
+    } else {
+      const ch = text[i++];
+      out += ch === ' ' ? SPACE : /[\s;&|<>()]/.test(ch) ? '_' : ch;
+    }
+  }
+  return out;
+}
+
 /** The command with nothing left to misread: no comments, no heredoc a shell doesn't read, no spaces inside quotes. */
-function plain(command) {
-  return command
-    .replace(/^(.*)<<-?\s*(['"]?)([\w.-]+)\2(.*)\n([\s\S]*?)\n\t*\3(?=\n|$)/gm, (all, before, quote, tag, after, body) =>
-      /\b(?:ba|z|da)?sh\b[^|]*$/.test(before) ? `${before}${after}\n${body}` : `${before}${after}`,
-    )
-    .replace(/\\\n|(?<![^\s;])#[^\n]*|((?:\s-\w*c|\beval|\btrap)\s+)?(?:(?<!\w)'([^']*)'|"((?:\\.|[^"\\])*)")/g, (all, script, single, double) => {
+function plain(command, depth = 0) {
+  const step = (
+    depth === 0
+      ? command.replace(/^(.*)<<-?\s*(['"]?)([\w.-]+)\2(.*)\n([\s\S]*?)\n\t*\3(?=\n|$)/gm, (all, before, quote, tag, after, body) =>
+          /\b(?:ba|z|da)?sh\b[^|]*$/.test(before) ? `${before}${after}\n${body}` : `${before}${after}`,
+        )
+      : command
+  ).replace(
+    /\\\n|(?<![^\s;])#[^\n]*|\\ |\\'|((?:\s-\w*c|\beval|\btrap)\s+)?(?:'([^']*)'|"((?:\\.|[^"\\])*)")/g,
+    (all, script, single, double) => {
+      if (all === '\\ ') return SPACE;
+      if (all === "\\'") return "'";
       const text = single ?? double;
       if (text === undefined) return ' ';
-      return script || (double && /\$\(|`/.test(text)) ? `${script ?? ''};${text};` : text.replaceAll(' ', SPACE).replace(/[\s;&|<>()]/g, '_');
-    })
-    // Streams and /dev/null are no files.
-    .replace(/\d*>&(?:\d|-)|(?:\d|&)?>>?\s*\/dev\/\w+/g, ' ');
+      if (script) {
+        const inner = double !== undefined ? text.replace(/\\(["$`\\])/g, '$1') : text;
+        return `${script};${depth < 4 ? plain(inner, depth + 1) : inner};`;
+      }
+      if (double !== undefined && /\$\(|`/.test(text)) {
+        return keepOuterSpaces(text, (sub) => (depth < 4 ? plain(sub, depth + 1) : sub));
+      }
+      return text.replaceAll(' ', SPACE).replace(/[\s;&|<>()]/g, '_');
+    },
+  );
+  // Streams and /dev/null are no files.
+  return depth === 0 ? step.replace(/\d*>&(?:\d|-)|(?:\d|&)?>>?\s*\/dev\/\w+/g, ' ') : step;
 }
 
 /** The paths a shell command would change, as far as its text shows, taken in order from the folder each part stands in. */
@@ -110,13 +151,15 @@ function shellTargets(command, cwd, main) {
     const [name] = text.split(/\s/);
     names.add(name.toLowerCase());
     const paths = words.filter((word) => /[/.~$*]/.test(word) && !word.startsWith('-')).map(at);
+    const remove = REMOVES.test(text);
     if (name === 'cd' || name === 'pushd') [last, dir] = [dir, words[0] === '-' || words[0] === '$OLDPWD' ? last : at(words[0] ?? '~')];
     else if (name === 'popd') [last, dir] = [dir, last];
-    else if (REMOVES.test(text) || WRITES.some((pattern) => pattern.test(text))) {
-      const elsewhere = name === 'git' && /^git\s(?:.*\s)??(?:-C|--work-tree)[\s=]+(\S+)/.exec(text)?.[1];
-      const touched = [elsewhere ? at(elsewhere) : dir, ...paths, ...(fed ? piped : [])];
+    else if (remove || WRITES.some((pattern) => pattern.test(text))) {
+      const elsewhere = name === 'git' && /^git\s(?:.*\s)??(?:-C\s*|--work-tree[\s=]+)(\S+)/.exec(text)?.[1];
+      const candidates = remove ? words.filter((word) => !word.startsWith('-')).map(at) : paths;
+      const touched = [elsewhere ? at(elsewhere) : dir, ...candidates, ...(fed ? piped : [])];
       // Removing or moving a folder takes the main checkout along when it is somewhere inside.
-      const takes = REMOVES.test(text) && touched.slice(1).some((target) => `${main}/`.startsWith(`${real(target)}/`));
+      const takes = remove && touched.slice(1).some((target) => `${main}/`.startsWith(`${real(target)}/`));
       targets.push(...touched, ...(takes ? [main] : []));
     }
     piped = end === '|' ? [...piped, ...paths] : text === '' && end === '\n' ? piped : [];

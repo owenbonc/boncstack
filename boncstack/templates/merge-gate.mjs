@@ -16,25 +16,95 @@ function parseScalar(raw) {
   return quoted ? (quoted[1] ?? quoted[2]) : raw.replace(/\s+#.*$/, '').trim();
 }
 
+const EVENT_NAME = /^["']?([a-z_][a-z0-9_]*)["']?$/i;
+const badOn = () => {
+  throw new Error("cannot read the workflow's on: trigger");
+};
+
+function parseFlowOn(source, start) {
+  const open = source[start];
+  const stack = [];
+  let quote = null;
+  let top = '';
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      if (quote === '"' && ch === '\\') i++;
+      else if (ch === quote) quote = null;
+      if (stack.length === 1) top += ch === ',' ? ' ' : ch;
+      continue;
+    }
+    if (ch === '#') {
+      const nl = source.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl;
+      if (stack.length === 1) top += '\n';
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      if (stack.length === 1) top += ch;
+      continue;
+    }
+    if (ch === '[' || ch === '{') {
+      if (stack.length === 1) top += '?';
+      stack.push(ch === '[' ? ']' : '}');
+      continue;
+    }
+    if (ch === ']' || ch === '}') {
+      if (stack.pop() !== ch) badOn();
+      if (stack.length > 0) continue;
+      const rest = source.slice(i + 1, source.indexOf('\n', i + 1));
+      if (!/^[ \t]*(?:#.*)?$/.test(rest)) badOn();
+      const parts = top.split(',').map((item) => item.trim());
+      if (parts.length > 1 && parts.at(-1) === '') parts.pop();
+      if (parts.length === 0 || parts.some((p) => !p)) badOn();
+      const names = parts.map((item) => {
+        const raw = open === '[' ? item : item.split(':')[0].trim();
+        return EVENT_NAME.exec(raw)?.[1] ?? badOn();
+      });
+      return names.includes('pull_request');
+    }
+    if (stack.length === 1) top += ch;
+  }
+  badOn();
+}
+
 function runsOnPullRequest(workflow) {
   const text = `${workflow.replace(/\r\n/g, '\n')}\n`;
-  const match = /^(?:on|"on"|'on'):([ \t]*[^\n]*)\n((?:(?:[ \t]+[^\n]*|[ \t]*#[^\n]*|[ \t]*)\n)*)/m.exec(text);
-  if (!match) return false;
-  const inline = match[1].replace(/#.*$/, '').trim();
+  const header = /^(?:on|"on"|'on')[ \t]*:([ \t]*[^\n]*)\n/m.exec(text);
+  if (!header) badOn();
+  const inline = header[1].replace(/#.*$/, '').trim();
   if (inline) {
-    if (/^["']?pull_request["']?$/.test(inline)) return true;
-    if (inline.startsWith('[') && inline.endsWith(']')) {
-      return inline
-        .slice(1, -1)
-        .split(',')
-        .some((item) => /^["']?pull_request["']?$/.test(item.trim()));
+    if (inline.startsWith('[') || inline.startsWith('{')) {
+      return parseFlowOn(text, header.index + header[0].indexOf(inline[0], header[0].indexOf(':')));
     }
-    return false;
+    return (EVENT_NAME.exec(inline)?.[1] ?? badOn()) === 'pull_request';
   }
-  const block = match[2];
-  const indent = /^([ \t]+)(?![#\s])/m.exec(block)?.[1];
-  if (!indent) return false;
-  return new RegExp(`^${indent}(?:-\\s+["']?pull_request["']?(?:\\s*(?:#.*)?)?$|["']?pull_request["']?:(?:\\s|$))`, 'm').test(block);
+  const after = text.slice(header.index + header[0].length);
+  const block = /^((?:(?:[ \t]+[^\n]*|-[ \t]+[^\n]*|[ \t]*#[^\n]*|[ \t]*)\n)*)/.exec(after)[1];
+  const lines = block.split('\n').filter((line) => !/^[ \t]*(?:#.*)?$/.test(line));
+  if (lines.length === 0) badOn();
+  const first = lines[0];
+  const firstTrimmed = first.trimStart();
+  if (firstTrimmed.startsWith('[') || firstTrimmed.startsWith('{')) {
+    const offset = header.index + header[0].length + block.indexOf(first) + (first.length - firstTrimmed.length);
+    return parseFlowOn(text, offset);
+  }
+  const indent = /^([ \t]*)/.exec(first)[1];
+  if (firstTrimmed.startsWith('-')) {
+    const itemRe = new RegExp(`^${indent}-[ \\t]+(["']?[a-z_][a-z0-9_]*["']?)[ \\t]*(?:#.*)?$`, 'i');
+    return lines.map((line) => EVENT_NAME.exec((itemRe.exec(line) ?? badOn())[1])[1]).includes('pull_request');
+  }
+  const keyRe = new RegExp(`^${indent}(["']?[a-z_][a-z0-9_]*["']?)[ \\t]*:(?:[ \\t]|$)`, 'i');
+  let matched = false;
+  for (const line of lines) {
+    if (!line.startsWith(indent)) badOn();
+    if (/^[ \t]/.test(line.slice(indent.length))) continue;
+    const m = keyRe.exec(line) ?? badOn();
+    if (EVENT_NAME.exec(m[1])[1] === 'pull_request') matched = true;
+  }
+  return matched;
 }
 
 /** The name of each check a workflow file's jobs report. Throws on a job it can't read, so none goes unrequired. */
@@ -75,7 +145,7 @@ export function problems(pr, jobs = { base: [], merged: [] }) {
     const line = new RegExp(`^- ${step}:(.*)$`, 'm').exec(review);
     const words = (line?.[1] ?? '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
     if (!line || PLACEHOLDERS.includes(words)) found.push(`"## Review" has no filled "- ${step}:" line`);
-    else if (/(?<!\p{L})pending(?!\p{L})/iu.test(line[1])) found.push(`"## Review" says "- ${step}:" is pending`);
+    else if (/^[\s\p{P}\p{S}]*pending(?!\p{L})/iu.test(line[1])) found.push(`"## Review" says "- ${step}:" is pending`);
   }
   const checks = pr.statusCheckRollup ?? [];
   if (checks.length === 0) found.push('no CI check ran on the head commit');

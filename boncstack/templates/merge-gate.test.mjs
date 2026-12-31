@@ -56,10 +56,14 @@ describe('merge gate', () => {
     }
   });
 
-  it('refuses a review line that says pending', () => {
-    for (const text of ['Pending independent review', '_pending_ review', '__Pending__']) {
+  it('refuses a review line that starts with pending and accepts completed notes mentioning pending', () => {
+    for (const text of ['pending', 'pending review', 'Pending independent review', '_pending_ review', '__Pending__', '[pending]', '(pending)']) {
       const body = reviewed.replace('no findings', text);
       assert.deepEqual(problems(pr({ body }), jobs), ['"## Review" says "- ponytail-review:" is pending'], text);
+    }
+    for (const text of ['verified pending check handling, no findings', 'no pending findings']) {
+      const body = reviewed.replace('no findings', text);
+      assert.deepEqual(problems(pr({ body }), jobs), [], text);
     }
   });
 
@@ -278,12 +282,48 @@ jobs:
     assert.deepEqual(prWorkflowJobs([testYml, ciYml, releaseYml, dispatchYml]), ['test', 'CI check']);
   });
 
-  it('supports scalar, list, and quoted on: forms and ignores pull_request_review', () => {
+  it('supports scalar, list, 0-indent list, flow mapping, multiline flow sequence, and quoted on: forms and ignores pull_request_review', () => {
     const scalar = `on: pull_request\njobs:\n  a:\n    runs-on: ubuntu-latest\n`;
     const list = `"on":\n  - push\n  - pull_request\njobs:\n  b:\n    runs-on: ubuntu-latest\n`;
-    const reviewOnly = `on:\n  pull_request_review:\n    types: [submitted]\njobs:\n  c:\n    runs-on: ubuntu-latest\n`;
-    assert.deepEqual(prWorkflowJobs([scalar, list, reviewOnly]), ['a', 'b']);
+    const zeroIndentList = `on:\n- push\n- pull_request\njobs:\n  c:\n    runs-on: ubuntu-latest\n`;
+    const zeroIndentNoPr = `on:\n- push\n- workflow_dispatch\njobs:\n  c2:\n    runs-on: ubuntu-latest\n`;
+    const flowMap = `on: { pull_request: {} }\njobs:\n  d:\n    runs-on: ubuntu-latest\n`;
+    const flowMapNested = `on: { push: { branches: [main] }, pull_request: { types: [opened, synchronize] } }\njobs:\n  e:\n    runs-on: ubuntu-latest\n`;
+    const flowMapMultiline = `on: {\n  push: { branches: [main] },\n  pull_request: {}\n}\njobs:\n  f:\n    runs-on: ubuntu-latest\n`;
+    const flowMapNoPr = `on: { push: { tags: ['v*'] } }\njobs:\n  g:\n    runs-on: ubuntu-latest\n`;
+    const multiFlowSeq = `on: [\n  push,\n  pull_request\n]\njobs:\n  h:\n    runs-on: ubuntu-latest\n`;
+    const multiFlowSeqNoPr = `on: [\n  push,\n  workflow_dispatch,\n]\njobs:\n  h2:\n    runs-on: ubuntu-latest\n`;
+    const reviewOnly = `on:\n  pull_request_review:\n    types: [submitted]\njobs:\n  i:\n    runs-on: ubuntu-latest\n`;
+    assert.deepEqual(
+      prWorkflowJobs([
+        scalar,
+        list,
+        zeroIndentList,
+        zeroIndentNoPr,
+        flowMap,
+        flowMapNested,
+        flowMapMultiline,
+        flowMapNoPr,
+        multiFlowSeq,
+        multiFlowSeqNoPr,
+        reviewOnly,
+      ]),
+      ['a', 'b', 'c', 'd', 'e', 'f', 'h'],
+    );
   });
+
+  for (const [label, workflow] of [
+    ['missing on:', `jobs:\n  a:\n    runs-on: ubuntu-latest\n`],
+    ['empty on:', `on:\njobs:\n  a:\n    runs-on: ubuntu-latest\n`],
+    ['YAML alias', `on: *shared_triggers\njobs:\n  a:\n    runs-on: ubuntu-latest\n`],
+    ['YAML merge key', `on:\n  <<: *base\njobs:\n  a:\n    runs-on: ubuntu-latest\n`],
+    ['unclosed flow sequence', `on: [\n  push\njobs:\n  a:\n    runs-on: ubuntu-latest\n`],
+    ['unclosed flow mapping', `on: { pull_request: {\njobs:\n  a:\n    runs-on: ubuntu-latest\n`],
+  ]) {
+    it(`throws (fails closed) when on: cannot be parsed (${label})`, () => {
+      assert.throws(() => prWorkflowJobs([workflow]), /cannot read the workflow's on: trigger/);
+    });
+  }
 
   it('throws when two PR-triggered workflows define the same job name', () => {
     const dupA = `on: pull_request\njobs:\n  check:\n    runs-on: ubuntu-latest\n`;
@@ -293,7 +333,7 @@ jobs:
 });
 
 describe('merge-gate CLI workflow discovery', () => {
-  it('discovers PR workflows on baseRefName and refs/pull/<n>/merge, skipping release.yml, and fails closed on missing merge ref', (t) => {
+  it('discovers PR workflows on baseRefName and refs/pull/<n>/merge, enforces removed base jobs, and handles 404 vs 500', (t) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'merge-gate-cli-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const fakeGh = path.join(dir, 'gh');
@@ -310,8 +350,13 @@ if (args[0] === 'pr' && args[1] === 'view') {
   process.stdout.write('merged ' + args.join(' '));
 } else if (args[0] === 'api') {
   const endpoint = args.at(-1);
-  if (cfg.failEndpoint && endpoint.includes(cfg.failEndpoint)) {
+  const ref = new URL('https://x/' + endpoint).searchParams.get('ref');
+  if (cfg.failRef && ref === cfg.failRef) {
     process.stderr.write(cfg.failMessage);
+    process.exit(1);
+  }
+  if (ref !== 'phase-2' && ref !== 'refs/pull/42/merge') {
+    process.stderr.write('unexpected ref: ' + ref);
     process.exit(1);
   }
   if (endpoint.includes('/contents/.github/workflows?')) {
@@ -320,7 +365,8 @@ if (args[0] === 'pr' && args[1] === 'view') {
       { name: 'release.yaml', path: '.github/workflows/release.yaml', type: 'file' },
     ]));
   } else if (endpoint.includes('test.yml')) {
-    process.stdout.write('on:\\n  pull_request:\\njobs:\\n  test:\\n    runs-on: macos-latest\\n');
+    const baseExtra = ref === 'phase-2' ? '  legacy:\\n    runs-on: ubuntu-latest\\n' : '';
+    process.stdout.write('on:\\n  pull_request:\\njobs:\\n  test:\\n    runs-on: macos-latest\\n' + baseExtra);
   } else if (endpoint.includes('release.yaml')) {
     process.stdout.write('on:\\n  push:\\n    tags: [v*]\\njobs:\\n  release:\\n    runs-on: ubuntu-latest\\n');
   } else {
@@ -338,11 +384,23 @@ if (args[0] === 'pr' && args[1] === 'view') {
       });
 
     writeFileSync(state, JSON.stringify({ pr: pr({ baseRefName: 'phase-2', statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }] }) }));
+    const missingBaseJob = run();
+    assert.equal(missingBaseJob.status, 1);
+    assert.match(missingBaseJob.stderr, /CI "legacy" is in phase-2's workflow but not in this PR's/);
+
+    const withRemoved = `${reviewed}\n## Removed CI jobs\n- legacy\n`;
+    writeFileSync(
+      state,
+      JSON.stringify({ pr: pr({ baseRefName: 'phase-2', body: withRemoved, statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }] }) }),
+    );
     const ok = run();
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, /Merged #42 at abc123/);
 
-    writeFileSync(state, JSON.stringify({ pr: pr({ baseRefName: 'phase-2', statusCheckRollup: [{ name: 'other', conclusion: 'SUCCESS' }] }) }));
+    writeFileSync(
+      state,
+      JSON.stringify({ pr: pr({ baseRefName: 'phase-2', body: withRemoved, statusCheckRollup: [{ name: 'other', conclusion: 'SUCCESS' }] }) }),
+    );
     const missingJob = run();
     assert.equal(missingJob.status, 1);
     assert.match(missingJob.stderr, /CI "test" did not run on the head commit/);
@@ -351,11 +409,34 @@ if (args[0] === 'pr' && args[1] === 'view') {
       state,
       JSON.stringify({
         pr: pr({ baseRefName: 'phase-2', statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }] }),
-        failEndpoint: encodeURIComponent('refs/pull/42/merge'),
+        failRef: 'phase-2',
+        failMessage: 'gh: Not Found (HTTP 404)\n',
+      }),
+    );
+    const noBaseWorkflows = run();
+    assert.equal(noBaseWorkflows.status, 0, noBaseWorkflows.stderr);
+    assert.match(noBaseWorkflows.stdout, /Merged #42 at abc123/);
+
+    writeFileSync(
+      state,
+      JSON.stringify({
+        pr: pr({ baseRefName: 'phase-2', statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }] }),
+        failRef: 'refs/pull/42/merge',
         failMessage: 'gh: No commit found for the ref refs/pull/42/merge (HTTP 404)\n',
       }),
     );
     const missingRef = run();
     assert.notEqual(missingRef.status, 0);
+
+    writeFileSync(
+      state,
+      JSON.stringify({
+        pr: pr({ baseRefName: 'phase-2', statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }] }),
+        failRef: 'phase-2',
+        failMessage: 'gh: Internal Server Error (HTTP 500)\n',
+      }),
+    );
+    const serverError = run();
+    assert.notEqual(serverError.status, 0);
   });
 });

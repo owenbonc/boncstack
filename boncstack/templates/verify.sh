@@ -30,7 +30,14 @@ else
   # Parallel agents share the machine, so uncapped test workers time each other out.
   export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-$(( ($(getconf _NPROCESSORS_ONLN) + 1) / 2 ))}"
   # `pnpm exec` wraps test-queue.py, not the other way around: pnpm closes extra FDs before spawning.
-  step test pnpm exec scripts/test-queue.py --name test vitest run
+  : >"$log"
+  if pnpm exec scripts/test-queue.py --name test sh -c 'exec vitest run >"$1" 2>&1' _ "$log"; then
+    printf '%-10s ok\n' test
+  else
+    printf '%-10s FAIL\n' test
+    tail -n 25 "$log" | sed 's/^/    /'
+    failed=1
+  fi
   step build pnpm build
   step secrets scripts/scan-secrets.sh
 fi

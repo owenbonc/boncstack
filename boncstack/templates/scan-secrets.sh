@@ -106,7 +106,9 @@ git log "${refs[@]}" -p --cc --no-color --no-ext-diff --format= >"$history" || e
 git log "${refs[@]}" --format="${marker}commit %h%n%an <%ae>%n%cn <%ce>%n%B" >"$messages" || exit 1
 git for-each-ref refs/tags --format="${marker}tag %(refname:short)%0a%(refname:short)%(if:equals=tag)%(objecttype)%(then)%0a%(taggername) %(taggeremail)%0a%(contents)%(end)" >>"$messages" || exit 1
 
-keys='([sr]k_(live|test)_|whsec_)[A-Za-z0-9]{24,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{40,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+common_keys='([sr]k_(live|test)_|whsec_)[A-Za-z0-9]{24,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+keys="(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{40,}|$common_keys"
+redact_keys="sk-[A-Za-z0-9_-]{40,}|$common_keys"
 hits="$( (history_paths -e "$keys" && message_refs -e "$keys" && history_paths urls && message_refs urls) | sort -u )" || exit 1
 
 stored=''
@@ -120,7 +122,11 @@ envs="$(git log "${refs[@]}" --name-only --format= | matches -E '(^|/)\.env(\..+
 # The owner's own identifiers (email, phone, address): one extended regex per line, kept outside every repo.
 personal="${PERSONAL_PATTERNS:-$HOME/.config/personal-patterns}"
 mine=''
-if [ -f "$personal" ]; then
+if [ -e "$personal" ] || [ -L "$personal" ]; then
+  if [ ! -f "$personal" ] || [ ! -r "$personal" ]; then
+    printf 'scan-secrets: unreadable personal patterns: %s\n' "$personal" >&2
+    exit 1
+  fi
   matches -vE '^[[:space:]]*(#|$)' "$personal" >"$patterns" || exit 1
   if [ -s "$patterns" ]; then
     mine="$( (history_paths -i -f "$patterns" && message_refs -i -f "$patterns") | sort -u )" || exit 1
@@ -136,11 +142,40 @@ redact() {
     cat
   fi
 }
+redact_personal() {
+  if [ -s "$patterns" ]; then
+    awk '
+      NR == FNR {
+        p = tolower($0)
+        gsub(/\[:upper:\]/, "[:lower:]", p)
+        pats[++n] = p
+        next
+      }
+      {
+        for (i = 1; i <= n; i++) {
+          out = ""
+          s = $0
+          ls = tolower(s)
+          while (match(ls, pats[i])) {
+            if (RLENGTH == 0) break
+            out = out substr(s, 1, RSTART - 1) "[redacted]"
+            s = substr(s, RSTART + RLENGTH)
+            ls = substr(ls, RSTART + RLENGTH)
+          }
+          $0 = out s
+        }
+        print
+      }
+    ' "$patterns" -
+  else
+    cat
+  fi
+}
 {
   [ -n "$unread" ] && printf '%s\n' "$unread"
   [ -n "$hits" ] && printf 'keys or URL credentials in history:\n%s\n' "$hits"
   [ -n "$stored" ] && printf '.env values in history:\n%s\n' "$stored"
   [ -n "$envs" ] && printf 'env files in history:\n%s\n' "$envs"
   [ -n "$mine" ] && printf 'personal data in history:\n%s\n' "$mine"
-} | redact | sed -E "s/($keys)/[redacted]/g; s~(://[^:[:space:]/@?#]*:)[^[:space:]/@?#]+(@)~\\1[redacted]\\2~g"
+} | redact | redact_personal | sed -E "s/($redact_keys)/[redacted]/g"
 exit 1

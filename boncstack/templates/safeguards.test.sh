@@ -2,7 +2,14 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+holder_pid=''
+verify_pid=''
+cleanup() {
+  [ -n "$holder_pid" ] && kill "$holder_pid" 2>/dev/null || true
+  [ -n "$verify_pid" ] && kill "$verify_pid" 2>/dev/null || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 cd "$tmp"
 reject() {
   if "$@" >"$tmp/rejected" 2>&1; then echo "Unexpected success: $1"; exit 1; fi
@@ -35,6 +42,9 @@ if [ "$1" = exec ]; then
   shift
   exec "$@"
 fi
+if [ "$1" = lint ]; then
+  echo stale-lint-output
+fi
 exit 0
 SH
 cat > ../bin/vitest <<'SH'
@@ -46,11 +56,32 @@ chmod +x ../bin/pnpm ../bin/vitest
 shasum -a 256 scripts/scan-secrets.sh scripts/test-queue.py > scripts/shared.sha256
 PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/verify.lock" scripts/verify.sh
 test "$(cat ../vitest-ran)" = ran
+cp -p scripts/test-queue.py "$tmp/test-queue.py.bak"
+printf '\n# tampered\n' >> scripts/test-queue.py
+reject env PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/verify.lock" scripts/verify.sh
+grep -q '^shared     FAIL$' "$tmp/rejected"
+mv "$tmp/test-queue.py.bak" scripts/test-queue.py
+scripts/test-queue.py --lock "$tmp/wait.lock" sh -c 'echo held > "$1"; i=0; while [ ! -f "$2" ] && [ "$i" -lt 100 ]; do i=$((i+1)); sleep 0.05; done' _ "$tmp/held" "$tmp/release" &
+holder_pid=$!
+for _ in $(seq 1 100); do [ -f "$tmp/held" ] && break; sleep 0.05; done
+test -f "$tmp/held"
+PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/wait.lock" scripts/verify.sh >"$tmp/wait.out" 2>"$tmp/wait.err" &
+verify_pid=$!
+for _ in $(seq 1 60); do grep -q "^test: waiting for $tmp/wait.lock\$" "$tmp/wait.err" && break; sleep 0.05; done
+grep -q "^test: waiting for $tmp/wait.lock\$" "$tmp/wait.err"
+touch "$tmp/release"
+wait "$verify_pid"
+wait "$holder_pid"
+holder_pid=''
+verify_pid=''
+grep -q '^READY$' "$tmp/wait.out"
+! grep -q 'waiting for' "$tmp/wait.out"
 ln -s "$tmp/verify.lock" "$tmp/bad.lock"
 reject env PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/bad.lock" scripts/verify.sh
 grep -q '^test       FAIL$' "$tmp/rejected"
 grep -q '^build      ok$' "$tmp/rejected"
 grep -q '^secrets    ok$' "$tmp/rejected"
+! grep -q 'stale-lint-output' "$tmp/rejected"
 # verify.sh secrets forwards extra refs so pre-push can scan pushed OIDs that aren't HEAD.
 git checkout -qb other
 printf '%s%s\n' 'sk_live_' 'A1b2C3A1b2C3A1b2C3A1b2C3' > leak.txt

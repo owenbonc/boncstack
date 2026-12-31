@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -52,6 +52,18 @@ async function waitFor(check, timeoutMs = 10_000) {
   assert.fail(`timed out after ${timeoutMs}ms`);
 }
 
+function stopHolder(t, holder) {
+  t.after(async () => {
+    if (holder.child.exitCode !== null || holder.child.signalCode !== null) return;
+    holder.child.kill('SIGTERM');
+    const done = await Promise.race([
+      holder.exited.then(() => true),
+      new Promise((r) => setTimeout(() => r(false), 1000)),
+    ]);
+    if (!done) holder.child.kill('SIGKILL');
+  });
+}
+
 describe('test-queue.py', () => {
   it('serializes concurrent runs on the same lock and prints the wait line once to stderr', async (t) => {
     const { lock, log } = scratch(t);
@@ -90,7 +102,7 @@ describe('test-queue.py', () => {
       cwd: repo,
       env: cleanEnv,
     });
-    t.after(() => holder.child.kill('SIGKILL'));
+    stopHolder(t, holder);
     await waitFor(() => existsSync(started));
     const other = start('echo e2e-ran', { args: ['--name', 'e2e'], cwd: repo, env: cleanEnv });
     const otherRes = await other.exited;
@@ -176,12 +188,14 @@ describe('test-queue.py', () => {
     assert.equal(outside.status, 1);
   });
 
-  it('fails closed on symlink lock file, directory lock path, FIFO, and symlink lock directory', (t) => {
+  it('fails closed on symlink lock file, dangling symlink, directory lock path, FIFO, symlink lock directory, and non-0700 lock dir', (t) => {
     const { dir } = scratch(t);
     const target = path.join(dir, 'real.lock');
     writeFileSync(target, '');
     const symFile = path.join(dir, 'sym.lock');
     symlinkSync(target, symFile);
+    const danglingSym = path.join(dir, 'dangling.lock');
+    symlinkSync(path.join(dir, 'missing.lock'), danglingSym);
 
     const subDir = path.join(dir, 'subdir');
     mkdirSync(subDir);
@@ -191,15 +205,50 @@ describe('test-queue.py', () => {
     const fifo = path.join(dir, 'fifo.lock');
     execFileSync('mkfifo', [fifo]);
 
-    for (const bad of [symFile, subDir, fifo, path.join(symDir, 'x.lock')]) {
+    for (const [bad, pattern] of [
+      [symFile, /^test-queue: /],
+      [danglingSym, /^test-queue: /],
+      [subDir, /^test-queue: /],
+      [fifo, /^test-queue: .*regular file/],
+      [path.join(symDir, 'x.lock'), /^test-queue: /],
+    ]) {
       const res = spawnSync(queue, ['--lock', bad, 'true'], { encoding: 'utf8', timeout: 5000 });
       assert.equal(res.status, 1, bad);
-      assert.notEqual(res.stderr.trim(), '', bad);
+      assert.match(res.stderr, pattern, `${bad}: ${res.stderr}`);
     }
+
+    const repo = path.join(dir, 'repo');
+    mkdirSync(repo);
+    execFileSync('git', ['init', '-q', repo]);
+    const badLockDir = path.join(dir, 'loose-locks');
+    mkdirSync(badLockDir);
+    chmodSync(badLockDir, 0o755);
+    const { VERIFY_LOCK, ...cleanEnv } = process.env;
+    const loose = spawnSync(queue, ['true'], {
+      cwd: repo,
+      env: { ...cleanEnv, BONCSTACK_LOCK_DIR: badLockDir },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(loose.status, 1, loose.stderr);
+    assert.match(loose.stderr, /^test-queue: .*0700/, loose.stderr);
+    chmodSync(badLockDir, 0o700);
+    const tight = spawnSync(queue, ['true'], {
+      cwd: repo,
+      env: { ...cleanEnv, BONCSTACK_LOCK_DIR: badLockDir },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(tight.status, 0, tight.stderr);
+
+    const tmpLock = `/tmp/test-queue-explicit-${process.pid}-${Date.now()}.lock`;
+    t.after(() => rmSync(tmpLock, { force: true }));
+    const onTmp = spawnSync(queue, ['--lock', tmpLock, 'true'], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(onTmp.status, 0, onTmp.stderr);
   });
 
-  it('forwards SIGTERM and SIGHUP to the child, propagates exit codes, and honors SIG_IGN', async (t) => {
-    const { lock, log } = scratch(t);
+  it('forwards SIGTERM and SIGHUP to the child and propagates exit codes', async (t) => {
+    const { lock } = scratch(t);
     const holder = start('trap "exit 7" TERM; echo ready; for i in $(seq 100); do sleep 0.1; done', { args: ['--lock', lock] });
     await waitFor(() => holder.stdout() === 'ready\n');
     holder.child.kill('SIGTERM');
@@ -212,24 +261,108 @@ describe('test-queue.py', () => {
 
     assert.equal((await start('exit 3', { args: ['--lock', lock] }).exited).code, 3);
     assert.equal((await start('kill -9 $$', { args: ['--lock', lock] }).exited).code, 137);
+  });
 
-    // Waiting process stops on SIGTERM while holder keeps the lock.
-    const blocker = start(`echo blocker-start >> ${log}; sleep 0.6; echo blocker-end >> ${log}`, { args: ['--lock', lock] });
+  it('stops a waiting process cleanly on SIGTERM or SIGINT without disturbing the holder', async (t) => {
+    const { lock, log } = scratch(t);
+    const blocker = start(`echo blocker-start >> ${log}; sleep 0.8; echo blocker-end >> ${log}`, { args: ['--lock', lock] });
     await waitFor(() => read(log) === 'blocker-start\n');
-    const waiter = start(`echo waiter-ran >> ${log}`, { args: ['--lock', lock] });
-    await waitFor(() => waiter.stderr().startsWith('test: waiting for '));
-    waiter.child.kill('SIGTERM');
-    assert.equal((await waiter.exited).signal, 'SIGTERM');
+
+    const termWaiter = start(`echo term-ran >> ${log}`, { args: ['--lock', lock] });
+    await waitFor(() => termWaiter.stderr().startsWith('test: waiting for '));
+    termWaiter.child.kill('SIGTERM');
+    assert.equal((await termWaiter.exited).signal, 'SIGTERM');
+
+    const intWaiter = start(`echo int-ran >> ${log}`, { args: ['--lock', lock] });
+    await waitFor(() => intWaiter.stderr().startsWith('test: waiting for '));
+    intWaiter.child.kill('SIGINT');
+    const intRes = await intWaiter.exited;
+    assert.equal(intRes.code, 130, intRes.stderr);
+    assert.deepEqual(intRes.stderr.trim().split('\n'), [`test: waiting for ${lock}`]);
+
     await blocker.exited;
     assert.deepEqual(lines(log), ['blocker-start', 'blocker-end']);
+  });
 
-    // Ctrl-C already goes to the terminal process group; queue ignores SIGINT after Popen.
-    const noDoubleInt = start('sleep 0.3; echo ready; sleep 0.4', { args: ['--lock', lock] });
-    await waitFor(() => noDoubleInt.stdout() === 'ready\n');
-    noDoubleInt.child.kill('SIGINT');
-    assert.equal((await noDoubleInt.exited).code, 0);
+  it('forwards direct non-TTY SIGINT to the child', async (t) => {
+    const { lock } = scratch(t);
+    const childScript =
+      'import signal, sys, time; signal.signal(signal.SIGINT, lambda *_: sys.exit(99)); print("ready", flush=True); time.sleep(5)';
+    const run = start(`exec python3 -c '${childScript}'`, { args: ['--lock', lock] });
+    stopHolder(t, run);
+    await waitFor(() => run.stdout() === 'ready\n');
+    run.child.kill('SIGINT');
+    assert.equal((await run.exited).code, 99);
 
-    // Ignored SIGHUP (as under nohup) stays ignored by the child.
+    const defaultScript = 'import time; print("ready", flush=True); time.sleep(5)';
+    const killed = start(`exec python3 -c '${defaultScript}'`, { args: ['--lock', lock] });
+    stopHolder(t, killed);
+    await waitFor(() => killed.stdout() === 'ready\n');
+    killed.child.kill('SIGINT');
+    assert.equal((await killed.exited).code, 130);
+  });
+
+  it('delivers exactly one SIGINT on terminal Ctrl-C in a foreground PTY', (t) => {
+    const { dir, lock } = scratch(t);
+    const ready = path.join(dir, 'ready');
+    const countFile = path.join(dir, 'count');
+    const childScript = `
+import signal, sys, time
+count = 0
+def on_int(_sig, _frame):
+    global count
+    count += 1
+    time.sleep(0.05)
+signal.signal(signal.SIGINT, on_int)
+open(sys.argv[1], "w").write("ready")
+deadline = time.monotonic() + 5
+while count == 0 and time.monotonic() < deadline:
+    time.sleep(0.02)
+time.sleep(0.3)
+open(sys.argv[2], "w").write(str(count))
+`;
+    const ptyDriver = `
+import fcntl, os, pty, select, subprocess, sys, termios, time
+queue, lock, child_script, ready_path, count_path = sys.argv[1:6]
+master, slave = pty.openpty()
+def attach_tty():
+    os.setsid()
+    fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+    os.tcsetpgrp(slave, os.getpgrp())
+proc = subprocess.Popen(
+    [queue, "--lock", lock, "--", sys.executable, "-c", child_script, ready_path, count_path],
+    stdin=slave,
+    stdout=slave,
+    stderr=slave,
+    preexec_fn=attach_tty,
+    close_fds=True,
+)
+os.close(slave)
+deadline = time.monotonic() + 5
+while not os.path.exists(ready_path) and time.monotonic() < deadline:
+    time.sleep(0.02)
+assert os.path.exists(ready_path), "child never became ready"
+os.write(master, b"\\x03")
+while proc.poll() is None:
+    r, _, _ = select.select([master], [], [], 0.05)
+    if r:
+        try:
+            os.read(master, 4096)
+        except OSError:
+            break
+os.close(master)
+sys.exit(proc.wait())
+`;
+    const res = spawnSync('python3', ['-c', ptyDriver, queue, lock, childScript, ready, countFile], {
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(read(countFile), '1');
+  });
+
+  it('preserves ignored SIGHUP (SIG_IGN) in the child', async (t) => {
+    const { lock } = scratch(t);
     const ignored = start('kill -HUP $PPID; kill -HUP $$; echo survived', {
       file: 'sh',
       args: ['-c', 'trap "" HUP; exec "$@"', 'sh', queue, '--lock', lock],
@@ -277,7 +410,7 @@ runpy.run_path(queue, run_name='__main__')
   it('handles CLI usage, --help, -- separator, and invalid options without waiting on the lock', async (t) => {
     const { lock } = scratch(t);
     const holder = start('echo ready; exec sleep 30', { args: ['--lock', lock] });
-    t.after(() => holder.child.kill('SIGKILL'));
+    stopHolder(t, holder);
     await waitFor(() => holder.stdout() === 'ready\n');
 
     for (const [args, code] of [

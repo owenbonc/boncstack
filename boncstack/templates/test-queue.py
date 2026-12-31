@@ -85,6 +85,13 @@ def repo_id():
     return f"{base}-{digest}"
 
 
+def in_foreground_tty():
+    try:
+        return os.isatty(0) and os.tcgetpgrp(0) == os.getpgrp()
+    except OSError:
+        return False
+
+
 def open_lock(suite, explicit):
     uid = os.geteuid()
     if explicit:
@@ -101,7 +108,7 @@ def open_lock(suite, explicit):
         strict = False
     else:
         # Fixed /tmp path avoids $TMPDIR divergence across sandboxes and launchd sessions.
-        open_parent = f"/tmp/boncstack-locks-{uid}"
+        open_parent = os.path.abspath(os.environ.get("BONCSTACK_LOCK_DIR") or f"/tmp/boncstack-locks-{uid}")
         name = f"{repo_id()}-{suite}.lock"
         lock_path = os.path.join(open_parent, name)
         try:
@@ -141,12 +148,6 @@ def main():
     explicit = lock_override or os.environ.get("VERIFY_LOCK") or None
     fd, lock_path = open_lock(suite, explicit)
 
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        print(f"{suite}: waiting for {lock_path}", file=sys.stderr, flush=True)
-        fcntl.flock(fd, fcntl.LOCK_EX)
-
     child = None
     early = []
 
@@ -156,17 +157,26 @@ def main():
         else:
             child.send_signal(received)
 
-    for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
-        # The command inherits an ignored signal, as under nohup, but not a handled one, so handling it here would undo that.
-        if signal.getsignal(sig) != signal.SIG_IGN:
-            signal.signal(sig, forward)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"{suite}: waiting for {lock_path}", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            # The command inherits an ignored signal, as under nohup, but not a handled one, so handling it here would undo that.
+            if signal.getsignal(sig) != signal.SIG_IGN:
+                signal.signal(sig, forward)
+    except KeyboardInterrupt:
+        sys.exit(130)
     try:
         child = subprocess.Popen(cmd, pass_fds=(fd,))
     except OSError as err:
         print(f"{suite}: cannot start {cmd[0]}: {err}", file=sys.stderr)
         sys.exit(127 if err.errno == errno.ENOENT else 126)
-    # Ctrl-C already reaches the command through the terminal's process group; a second one would make the runner force-quit.
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # In a foreground TTY, Ctrl-C already reaches the command via the process group; a second SIGINT would force-quit it.
+    if in_foreground_tty():
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
     for sig in early:
         child.send_signal(sig)
     status = child.wait()

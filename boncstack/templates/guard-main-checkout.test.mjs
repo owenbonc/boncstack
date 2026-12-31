@@ -343,13 +343,28 @@ describe('main-checkout guard', () => {
         encoding: 'utf8',
       });
 
+    const escapedMain = spacedMain.replaceAll(' ', '\\ ');
+    const splitQuoteMain = spacedMain.replaceAll(' ', "' '");
     for (const command of [
       `touch "${spacedMain}/file"`,
       `rm '${spacedMain}/my file.txt'`,
       `echo x > "${spacedMain}/my notes.txt"`,
       `D="${spacedMain}"; rm "$D/README.md"`,
       `git -C "${spacedMain}" commit -m x`,
+      `git -C"${spacedMain}" commit -m x`,
       `cd "${spacedMain}" && git pull`,
+      `bash -c 'cd "${spacedMain}" && git pull'`,
+      `bash -c "touch '${spacedMain}/x'"`,
+      `eval "rm '${spacedMain}/README.md'"`,
+      `eval "rm \\"${spacedMain}/README.md\\""`,
+      `trap 'rm "${spacedMain}/x"' EXIT`,
+      `echo "$(touch '${spacedMain}/x')"`,
+      `touch ${escapedMain}/x`,
+      `touch ${splitQuoteMain}/x`,
+      `rm "${spacedMain}/$(echo README.md)"`,
+      `cd .. && rm -rf "my app"`,
+      `cd .. && mv "my app" /tmp/gone`,
+      `git commit -m "don't stop" && rm "${spacedMain}/README.md"`,
     ]) {
       assert.equal(runClaude(command), 2, command);
       const agy = runAgy(command);
@@ -358,10 +373,16 @@ describe('main-checkout guard', () => {
       assert.equal(JSON.parse(agy.stdout).decision, 'deny', command);
     }
 
-    assert.equal(runClaude(`touch "${spacedBeside}/file"`), 0);
-    const allowed = runAgy(`touch "${spacedBeside}/file"`);
-    assert.equal(allowed.status, 0);
-    assert.equal(allowed.stdout, '');
+    for (const command of [
+      `touch "${spacedBeside}/file"`,
+      `cd .. && rm -rf "other dir"`,
+      `git commit -m "don't stop" -m "it's ok"`,
+    ]) {
+      assert.equal(runClaude(command), 0, command);
+      const allowed = runAgy(command);
+      assert.equal(allowed.status, 0, command);
+      assert.equal(allowed.stdout, '', command);
+    }
   });
 
   it('refuses a call it cannot read', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
@@ -347,11 +347,19 @@ describe('scan-secrets.sh', () => {
     }
   });
 
-  it('fails on broken owner patterns', () => {
+  it('fails on broken owner patterns, directory patterns path, or broken symlink patterns path', () => {
     repoWith({});
     const patterns = path.join(repo, 'patterns');
     writeFileSync(patterns, '[\n');
     assert.equal(scan({ PERSONAL_PATTERNS: patterns }).passed, false);
+
+    const patternsDir = path.join(repo, 'patterns-dir');
+    mkdirSync(patternsDir);
+    assert.equal(scan({ PERSONAL_PATTERNS: patternsDir }).passed, false);
+
+    const brokenLink = path.join(repo, 'broken-patterns');
+    symlinkSync(path.join(repo, 'does-not-exist'), brokenLink);
+    assert.equal(scan({ PERSONAL_PATTERNS: brokenLink }).passed, false);
   });
 
   it('fails on the owner\u2019s own details and on a committed .env, naming the path', () => {
@@ -403,6 +411,30 @@ describe('scan-secrets.sh', () => {
     assert.equal(light.passed, false);
     assert.ok(light.output.includes('tag light-[redacted]'), light.output);
     assert.ok(!light.output.includes(lightKey), light.output);
+
+    git('tag', '-d', `light-${lightKey}`);
+    const skKey = `sk-${'F6g7H8i9J0'.repeat(4)}`;
+    git('tag', '-a', `rel-${skKey}`, '-m', `token=${skKey}`);
+
+    const skTag = scan();
+    assert.equal(skTag.passed, false);
+    assert.ok(skTag.output.includes('tag rel-[redacted]'), skTag.output);
+    assert.ok(!skTag.output.includes(skKey), skTag.output);
+  });
+
+  it('catches and redacts personal patterns in filenames and tag names', () => {
+    repoWith({ 'cv-555-0100.txt': 'Call 555-0100 for Jane\n' });
+    rmSync(path.join(repo, '.env'));
+    git('tag', 'v1-JANE-555-0100');
+    const patterns = path.join(repo, 'patterns');
+    writeFileSync(patterns, '# personal\n555-01[0-9]+\nJane\n');
+
+    const { passed, output } = scan({ PERSONAL_PATTERNS: patterns });
+    assert.equal(passed, false);
+    assert.ok(output.includes('cv-[redacted].txt'), output);
+    assert.ok(output.includes('tag v1-[redacted]-[redacted]'), output);
+    assert.ok(!output.includes('555-0100'), output);
+    assert.ok(!/jane/i.test(output), output);
   });
 
   it('catches secrets in commit author/committer metadata and personal patterns in messages and metadata', () => {
@@ -442,6 +474,51 @@ describe('scan-secrets.sh', () => {
     const metaHit = scan({ PERSONAL_PATTERNS: authorPersonal });
     assert.equal(metaHit.passed, false);
     assert.ok(!metaHit.output.includes('555-0142'), metaHit.output);
+
+    rmSync(repo, { recursive: true, force: true });
+    repoWith({});
+    rmSync(path.join(repo, '.env'));
+    const committerKey = 'sk_live_' + 'K1l2M3'.repeat(4);
+    execFileSync(
+      'git',
+      ['-C', repo, '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'Clean commit'],
+      {
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'Clean Author',
+          GIT_AUTHOR_EMAIL: 'author@example.com',
+          GIT_COMMITTER_NAME: committerKey,
+          GIT_COMMITTER_EMAIL: 'committer@example.com',
+        },
+      },
+    );
+    const committerCommit = git('rev-parse', '--short', 'HEAD').toString().trim();
+    const committerHit = scan();
+    assert.equal(committerHit.passed, false);
+    assert.ok(committerHit.output.includes(`commit ${committerCommit}`), committerHit.output);
+    assert.ok(!committerHit.output.includes(committerKey), committerHit.output);
+  });
+
+  it('catches a secret on a remote-tracking ref not reachable from HEAD', (t) => {
+    const remoteKey = 'sk_live_' + 'N4o5P6'.repeat(4);
+    repoWith({});
+    rmSync(path.join(repo, '.env'));
+    const bare = realpathSync(mkdtempSync(path.join(tmpdir(), 'scan-remote-')));
+    t.after(() => rmSync(bare, { recursive: true, force: true }));
+    execFileSync('git', ['init', '-q', '--bare', bare]);
+    git('remote', 'add', 'origin', bare);
+    git('checkout', '-q', '-b', 'remote-only');
+    writeFileSync(path.join(repo, 'remote-leak.txt'), `${remoteKey}\n`);
+    git('add', 'remote-leak.txt');
+    git('commit', '-qm', 'remote secret');
+    git('push', '-q', 'origin', 'remote-only');
+    git('checkout', '-q', '-');
+    git('branch', '-D', 'remote-only');
+
+    const { passed, output } = scan();
+    assert.equal(passed, false);
+    assert.ok(output.includes('remote-leak.txt'), output);
+    assert.ok(!output.includes(remoteKey), output);
   });
 
   it('ignores an unpushed local branch in another worktree until its ref is passed, and fails closed on invalid refs', (t) => {
