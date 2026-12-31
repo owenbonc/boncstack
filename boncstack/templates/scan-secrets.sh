@@ -16,33 +16,73 @@ matches() {
   grep "$@" || test "$?" -eq 1
 }
 
+matching_lines() {
+  local header=$1
+  shift
+  if [ "$1" != urls ]; then
+    matches -E -e "$header" "$@"
+    return
+  fi
+  # Skip short or placeholder passwords, shell variables, loopback and example hosts.
+  matches -E -e "$header" -e '://.*@' "$2" | awk -v header="$header" '
+    $0 ~ header { print; next }
+    {
+      while (match($0, /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^:[:space:]\/@?#]*:[^[:space:]\/@?#]+@([a-zA-Z0-9_.-]+|\[[a-fA-F0-9:.]+\])/)) {
+        url = substr($0, RSTART, RLENGTH)
+        $0 = substr($0, RSTART + RLENGTH)
+        sub(/^[^:]+:\/\/[^:]*:/, "", url)
+        split(url, parts, "@")
+        gsub(/%[[:xdigit:]][[:xdigit:]]/, "_", parts[1])
+        if (length(parts[1]) < 8 || tolower(parts[1]) ~ /^(password|changeme|\$[a-z_][a-z0-9_]*|\$\{[^}]+\})$/) continue
+        if (tolower(parts[2]) ~ /^(localhost|\[::1\]|127\.0\.0\.1)$|(^|\.)example\.com$/) continue
+        print "hit"
+        next
+      }
+    }'
+}
+
 history_paths() {
-  matches -E -e '^diff --(git|cc) ' "$@" "$history" | awk '/^diff --git /{sub(/.* b\//, ""); path = $0; next} /^diff --cc /{sub(/^diff --cc /, ""); path = $0; next} {print path}' | sort -u
+  matching_lines '^diff --(git|cc) ' "$@" "$history" | awk '/^diff --git /{sub(/.* b\//, ""); path = $0; next} /^diff --cc /{sub(/^diff --cc /, ""); path = $0; next} {print path}' | sort -u
 }
 
 # A message opens with a line of the record separator and its commit or tag, which no message line can pass for.
 message_refs() {
-  matches -E -e "^$separator" "$@" "$messages" | awk -v mark="$separator" 'index($0, mark) == 1 {ref = substr($0, 2); next} {print ref}' | sort -u
+  matching_lines "^$separator" "$@" "$messages" | awk -v mark="$separator" 'index($0, mark) == 1 {ref = substr($0, 2); next} {print ref}' | sort -u
 }
 
-# `KEY pattern` for each line of each secret .env value, read as the app reads the file; the pattern
+# `kind KEY pattern` for each line of each secret .env value, read as the app reads the file; the pattern
 # is an extended regex matching only that text. A path or an id isn't secret and the history may
 # name it, and a value under 8 characters ("1", "true") would match anything.
 env_patterns='
-const env = require("node:util").parseEnv(require("node:fs").readFileSync(".env", "utf8"));
-for (const [key, value] of Object.entries(env)) {
-  if (!/token|key|secret|pass|auth/i.test(key)) continue;
+const { readFileSync } = require("node:fs");
+const env = require("node:util").parseEnv(readFileSync(".env", "utf8"));
+let report = process.argv[1] === "redact" ? readFileSync(0, "utf8") : null;
+function emit(kind, key, value) {
   for (const line of value.split("\n").map((l) => l.trim()).filter((l) => l.length >= 8)) {
-    console.log(key, line.replace(/[.*+?(){|[\\$]/g, "[$&]").replace(/\^/g, "\\^"));
+    if (report !== null) report = report.replaceAll(line, "[redacted]");
+    else console.log(kind, key, line.replace(/[.*+?(){|[\\$]/g, "[$&]").replace(/\^/g, "\\^"));
   }
-}'
+}
+for (const [key, value] of Object.entries(env)) {
+  if (/token|key|secret|pass|auth/i.test(key)) emit("value", key, value);
+  const password = URL.parse(value)?.password;
+  if (!password) continue;
+  let decoded = password;
+  try { decoded = decodeURIComponent(password); } catch {} // A percent sign can be literal.
+  if (decoded.length < 8 || /^(password|changeme|\$[a-z_]\w*|\$\{[^}]+\})$/i.test(decoded)) continue;
+  emit("password", key, decoded);
+  if (decoded !== password) emit("password", key, password);
+}
+if (report !== null) process.stdout.write(report);'
 
 # Each value goes to grep on stdin, so none is ever an argument or a file.
 stored_values() {
-  node -e "$env_patterns" 2>/dev/null | while read -r key pattern; do
+  node -e "$env_patterns" 2>/dev/null | while read -r kind key pattern; do
+    label="the value of $key"
+    [ "$kind" = password ] && label="the password in $key"
     paths="$(printf '%s\n' "$pattern" | history_paths -f /dev/stdin)" || exit 1
     refs="$(printf '%s\n' "$pattern" | message_refs -f /dev/stdin)" || exit 1
-    printf '%s\n%s\n' "$paths" "$refs" | sed "/^\$/d; s/\$/ (the value of $key)/"
+    printf '%s\n%s\n' "$paths" "$refs" | sed "/^\$/d; s/\$/ ($label)/"
   done
 }
 
@@ -50,8 +90,8 @@ git log --all -p --cc --no-color --no-ext-diff --format= >"$history" || exit 1
 git log --all --format="%x1ecommit %h%n%B" >"$messages" || exit 1
 git for-each-ref refs/tags --format='%(if:equals=tag)%(objecttype)%(then)%1etag %(refname:short)%0a%(contents)%(end)' >>"$messages" || exit 1
 
-keys='sk-[A-Za-z0-9_-]{40,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
-hits="$(history_paths -e "$keys" && message_refs -e "$keys")" || exit 1
+keys='([sr]k_(live|test)_|whsec_)[A-Za-z0-9]{24,}|sk-[A-Za-z0-9_-]{40,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+hits="$(history_paths -e "$keys" && message_refs -e "$keys" && history_paths urls && message_refs urls)" || exit 1
 
 stored=''
 unread=''
@@ -72,9 +112,19 @@ if [ -f "$personal" ]; then
 fi
 
 [ -z "$hits$stored$unread$envs$mine" ] && exit 0
-[ -n "$unread" ] && printf '%s\n' "$unread"
-[ -n "$hits" ] && printf 'key-shaped strings in history:\n%s\n' "$hits"
-[ -n "$stored" ] && printf '.env values in history:\n%s\n' "$stored"
-[ -n "$envs" ] && printf 'env files in history:\n%s\n' "$envs"
-[ -n "$mine" ] && printf 'personal data in history:\n%s\n' "$mine"
+# A reported path or tag can itself contain a secret.
+redact() {
+  if [ -f .env ] && [ -z "$unread" ]; then
+    node -e "$env_patterns" redact 2>/dev/null
+  else
+    cat
+  fi
+}
+{
+  [ -n "$unread" ] && printf '%s\n' "$unread"
+  [ -n "$hits" ] && printf 'keys or URL credentials in history:\n%s\n' "$hits"
+  [ -n "$stored" ] && printf '.env values in history:\n%s\n' "$stored"
+  [ -n "$envs" ] && printf 'env files in history:\n%s\n' "$envs"
+  [ -n "$mine" ] && printf 'personal data in history:\n%s\n' "$mine"
+} | redact | sed -E "s/($keys)/[redacted]/g"
 exit 1

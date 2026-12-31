@@ -4,6 +4,7 @@ The decisions behind the skill's rules, newest first. The rules state only the c
 
 | Date | Decision | Where the rule lives |
 |---|---|---|
+| 31 Dec 2026 | One green check hid a skipped job, a hard kill left verification waiting silently forever, and the scanner missed Stripe keys and passwords in URLs. Require every reported check to pass, identify and recover abandoned locks, and scan for those credentials. | `templates/merge-gate.mjs`, `templates/verify.sh`, `templates/scan-secrets.sh` |
 | 31 Dec 2026 | Ceteris repeated roughly 25 minutes of local checks that CI already runs in parallel. Owen called this "such a big inefficiency that doesn't really add much to the quality". Public repos with complete PR coverage run the full suite in CI. Others keep local READY. | `phases.md` Phase 2, `SKILL.md`, project and builder templates |
 | 31 Dec 2026 | Follow an event’s required AI disclosure even when it conflicts with the default attribution rule. License Owen’s work under MIT while preserving third-party terms. | `hackathon.md`, `LICENSE`, `README.md` |
 | 31 Dec 2026 | Pushing branches and opening PRs on Owen's repos need no go-ahead first, while merging always stops at green CI and asks Owen for his yes (Owen: "merging needs asking. but PRing is ok"). Replaces the 30 Dec auto-merge rule. | `SKILL.md`, `README.md` |
