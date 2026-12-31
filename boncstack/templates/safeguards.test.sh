@@ -28,6 +28,52 @@ mkdir scripts
 cp "$here/verify.sh" "$here/scan-secrets.sh" scripts/
 export PERSONAL_PATTERNS="$tmp/patterns"
 scripts/verify.sh secrets
+mkdir ../bin
+printf '#!/bin/bash\n[ "$1" != test ] || [ "$(cat "$VERIFY_LOCK/pid")" = "$PPID" ]\n' > ../bin/pnpm
+chmod +x ../bin/pnpm
+shasum -a 256 scripts/scan-secrets.sh > scripts/shared.sha256
+(
+  export PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/verify.lock"
+  export HOLDER=$$
+  cat > ../bin/sleep <<'SH'
+#!/bin/bash
+# Turn the first wait into a live holder, then release after two more polls.
+echo poll >> ../polls
+case $(wc -l < ../polls | tr -d ' ') in
+  1) echo "$HOLDER" > "$VERIFY_LOCK/pid" ;;
+  2) ;;
+  4) ;;
+  *) rm -f "$VERIFY_LOCK/pid" && rmdir "$VERIFY_LOCK" ;;
+esac
+SH
+  chmod +x ../bin/sleep
+  mkdir "$VERIFY_LOCK"
+  scripts/verify.sh > ../wait-log 2>&1 &
+  waiter=$!
+  wait "$waiter"
+  test ! -e "$VERIFY_LOCK"
+  mkdir "$VERIFY_LOCK"
+  echo "$waiter" > "$VERIFY_LOCK/pid"
+  scripts/verify.sh
+  test ! -e "$VERIFY_LOCK"
+  test "$(wc -l < ../polls)" -eq 3
+  mkdir "$VERIFY_LOCK"
+  touch "$VERIFY_LOCK/pid"
+  scripts/verify.sh
+  test ! -e "$VERIFY_LOCK"
+  test "$(wc -l < ../polls)" -eq 4
+  test "$(grep -Fc "$VERIFY_LOCK" ../wait-log)" = 1
+  grep -Fq "$HOLDER" ../wait-log
+  # The previous owner releases between a failed mkdir and the PID read.
+  cat > ../bin/mkdir <<'SH'
+#!/bin/bash
+if [ ! -f ../released ]; then touch ../released; exit 1; fi
+exec /bin/mkdir "$@"
+SH
+  chmod +x ../bin/mkdir
+  scripts/verify.sh
+  test ! -e "$VERIFY_LOCK"
+)
 echo '[' > "$PERSONAL_PATTERNS"
 reject scripts/verify.sh secrets
 rm "$PERSONAL_PATTERNS" scripts/scan-secrets.sh
@@ -48,7 +94,6 @@ grep -q "already has work" "$tmp/rejected"
 test "$(git -C ../linked log -1 --format=%s)" = unpushed
 # A new worktree may start from the default branch with an older or newer base: neither is work. Only the reset
 # is under test, so what follows it is stubbed.
-mkdir ../bin && printf '#!/bin/sh\n' > ../bin/pnpm && chmod +x ../bin/pnpm
 git branch phase && git worktree add -q ../ahead phase
 (cd ../ahead && git commit -q --allow-empty -m 'phase work' && git push -q origin phase)
 git commit -q --allow-empty -m 'main moved' && git push -q origin HEAD:main && git fetch -q origin

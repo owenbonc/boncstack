@@ -67,9 +67,13 @@ describe('scan-secrets.sh', () => {
     ['a Notion token', NOTION],
     ['a legacy Notion token', NOTION_LEGACY],
     ['a GitHub token', GITHUB_PAT],
+    ...['sk_live_', 'rk_live_', 'sk_test_', 'rk_test_', 'whsec_'].map((prefix) => [
+      `a Stripe ${prefix} key`, prefix + 'A1b2C3'.repeat(4),
+    ]),
   ]) {
     it(`fails on ${label} in history, naming the path and never the token`, () => {
       repoWith({ 'src/notion.ts': `const token = '${token}';\n` });
+      rmSync(path.join(repo, '.env'));
 
       const { passed, output } = scan();
 
@@ -78,6 +82,49 @@ describe('scan-secrets.sh', () => {
       assert.ok(!output.includes(token));
     });
   }
+
+  it('finds a URL password under any .env name, including the decoded password', () => {
+    const password = 'ab.c@d$9';
+    const encoded = encodeURIComponent(password);
+    repoWith(
+      { 'plain.txt': password, 'encoded.txt': encoded, 'near.txt': 'abXc@d$9', 'short.txt': 'tiny123' },
+      `DATABASE_URL=postgres://db:${encoded}@localhost/app\nOTHER=redis://:tiny123@db\n`,
+    );
+
+    const { passed, output } = scan();
+    assert.equal(passed, false);
+    assert.ok(output.includes('plain.txt (the password in DATABASE_URL)'), output);
+    assert.ok(output.includes('encoded.txt (the password in DATABASE_URL)'), output);
+    assert.ok(!output.includes('near.txt') && !output.includes('short.txt'));
+    assert.ok(!output.includes(password) && !output.includes(encoded));
+  });
+
+  it('finds URL credentials without .env in files, commits and tags, even beside a fixture', () => {
+    const password = 'S9nthetic!';
+    const url = `postgres://user:${password}@db.acme.internal:5432/app`;
+    repoWith({ 'config.txt': `postgres://u:password@db.acme.internal ${url}` }, '', url);
+    git('tag', '-a', 'v2', '-m', url);
+    rmSync(path.join(repo, '.env'));
+
+    const { passed, output } = scan();
+    assert.equal(passed, false);
+    assert.ok(output.includes('config.txt'), output);
+    assert.ok(output.includes('commit '), output);
+    assert.ok(output.includes('tag v2'), output);
+    assert.ok(!output.includes(password));
+  });
+
+  it('ignores URL fixtures, short passwords and variable references', () => {
+    const passwords = ['password', 'changeme', '${DB_PASSWORD}', '$DB_PASSWORD', 'short12'];
+    const hosts = ['localhost', '127.0.0.1', 'example.com', 'db.example.com'];
+    repoWith({
+      'config.txt': [
+        ...passwords.map((p) => `postgres://user:${p}@db.acme.internal:5432/app`),
+        ...hosts.map((h) => `postgres://user:synthetic@${h}:5432/app`),
+      ].join('\n'),
+    });
+    assert.equal(scan().passed, true);
+  });
 
   it('fails on a secret .env value in history, naming the path and the key and never the value', () => {
     repoWith(

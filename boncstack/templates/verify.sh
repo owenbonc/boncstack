@@ -28,11 +28,34 @@ if [ "${1:-}" != secrets ]; then
   export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-$(( ($(getconf _NPROCESSORS_ONLN) + 1) / 2 ))}"
   # One full test run at a time across the repo's worktrees, whichever session starts it.
   lock="${VERIFY_LOCK:-/tmp/verify-$(basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")").lock}"
-  until mkdir "$lock" 2>/dev/null; do sleep 20; done
-  trap 'rm -f "$log"; rmdir "$lock"' EXIT
+  waiting=''
+  until mkdir "$lock" 2>/dev/null; do
+    if [ ! -e "$lock" ] && mkdir "$lock" 2>/dev/null; then break; fi
+    if [ ! -d "$lock" ] || [ -L "$lock" ] || [ ! -w "$lock" ]; then
+      echo "Cannot acquire $lock" >&2
+      exit 1
+    fi
+    holder=$(cat "$lock/pid" 2>/dev/null)
+    if [[ ! "$holder" =~ ^[1-9][0-9]*$ ]]; then
+      # The owner may still be publishing its PID.
+      sleep 1
+    elif kill -0 "$holder" 2>/dev/null; then
+      if [ "$holder" != "$waiting" ]; then
+        echo "Waiting for PID $holder to release $lock" >&2
+        waiting=$holder
+      fi
+      sleep 1
+      continue
+    fi
+    # Stay in the directory we checked so competing waiters cannot unlink a new owner's PID.
+    (cd "$lock" && [ "$(cat pid 2>/dev/null)" = "$holder" ] && rm -f pid) 2>/dev/null && rmdir "$lock" 2>/dev/null
+  done
+  (set -C; echo "$$" > "$lock/pid") || exit 1
+  unlock() { rm -f "$lock/pid" && rmdir "$lock"; }
+  trap 'rm -f "$log"; unlock' EXIT
   step test pnpm test
-  rmdir "$lock"
   trap 'rm -f "$log"' EXIT
+  unlock || exit 1
   step build pnpm build
 fi
 step secrets scripts/scan-secrets.sh

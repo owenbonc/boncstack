@@ -53,21 +53,11 @@ describe('merge gate', () => {
     assert.deepEqual(problems(pr({ statusCheckRollup: [] })), ['no CI check ran on the head commit']);
   });
 
-  it('lets skipped checks through but still refuses failing or pending ones beside them', () => {
+  it('refuses a skipped job even when another passed', () => {
     const skipped = { name: 'smoke', conclusion: 'SKIPPED' };
-    assert.deepEqual(problems(pr({ statusCheckRollup: [{ name: 'check', conclusion: 'SUCCESS' }, skipped] })), []);
-    assert.deepEqual(problems(pr({ statusCheckRollup: [{ name: 'check', conclusion: 'FAILURE' }, skipped] })), [
-      'CI "check" is failure',
-    ]);
-    assert.deepEqual(problems(pr({ statusCheckRollup: [{ name: 'check', conclusion: null, state: 'PENDING' }, skipped] })), [
-      'CI "check" is pending',
-    ]);
-  });
-
-  it('refuses a PR whose only checks were skipped, since nothing ran', () => {
-    assert.deepEqual(problems(pr({ statusCheckRollup: [{ name: 'smoke', conclusion: 'SKIPPED' }] })), [
-      'no CI check ran on the head commit',
-    ]);
+    for (const checks of [[...pr().statusCheckRollup, skipped], [skipped]]) {
+      assert.deepEqual(problems(pr({ statusCheckRollup: checks })), ['CI "smoke" is skipped']);
+    }
   });
 
   it('refuses drafts and closed PRs', () => {
