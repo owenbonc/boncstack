@@ -87,8 +87,8 @@ describe('scan-secrets.sh', () => {
     const password = 'ab.c@d$9';
     const encoded = encodeURIComponent(password);
     repoWith(
-      { 'plain.txt': password, 'encoded.txt': encoded, 'near.txt': 'abXc@d$9', 'short.txt': 'tiny123' },
-      `DATABASE_URL=postgres://db:${encoded}@localhost/app\nOTHER=redis://:tiny123@db\n`,
+      { 'plain.txt': password, 'encoded.txt': encoded, 'near.txt': 'abXc@d$9', 'short.txt': 'tiny%4012' },
+      `DATABASE_URL=postgres://db:${encoded}@localhost/app\nOTHER=redis://:tiny%4012@db\n`,
     );
 
     const { passed, output } = scan();
@@ -100,7 +100,7 @@ describe('scan-secrets.sh', () => {
   });
 
   it('finds URL credentials without .env in files, commits and tags, even beside a fixture', () => {
-    const password = 'S9nthetic!';
+    const password = 'S9nthet!';
     const url = `postgres://user:${password}@db.acme.internal:5432/app`;
     repoWith({ 'config.txt': `postgres://u:password@db.acme.internal ${url}` }, '', url);
     git('tag', '-a', 'v2', '-m', url);
@@ -114,9 +114,50 @@ describe('scan-secrets.sh', () => {
     assert.ok(!output.includes(password));
   });
 
+  it('detects URL credentials on a remote IPv6 host', () => {
+    const password = 'Remote13';
+    repoWith({ 'remote.txt': `redis://:${password}@[2001:db8::1]:6379` });
+    const { passed, output } = scan();
+    assert.equal(passed, false);
+    assert.ok(output.includes('remote.txt') && !output.includes(password));
+  });
+
+  it('ignores a placeholder or variable in a local URL', () => {
+    repoWith(
+      { 'docs.txt': 'password changeme $EXAMPLE_KEY ${EXAMPLE_KEY}' },
+      'DSN=redis://:password@db\nONE=redis://:changeme@db\nTWO=redis://:$EXAMPLE_KEY@db\nTHREE=redis://:${EXAMPLE_KEY}@db',
+    );
+    assert.equal(scan().passed, true);
+  });
+
+  it('passes a shortened Stripe example and a publishable key', () => {
+    repoWith({ 'docs.txt': 'sk_test_' + 'A'.repeat(23) + ' pk_live_' + 'A'.repeat(32) });
+    assert.equal(scan().passed, true);
+  });
+
+  it('fails closed when URL matching fails without .env', () => {
+    repoWith({});
+    rmSync(path.join(repo, '.env'));
+    const bin = path.join(repo, 'broken-awk');
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, 'awk'), '#!/bin/sh\ncase "$*" in *header=*) exit 77;; esac\nexec /usr/bin/awk "$@"\n');
+    chmodSync(path.join(bin, 'awk'), 0o755);
+    assert.equal(scan({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }).passed, false);
+  });
+
+  it('redacts a key in a reported path or tag name', () => {
+    const key = 'rk_live_' + 'A1b2C3'.repeat(4);
+    const password = 'App$9pass';
+    repoWith({ [key]: key, [password]: key }, `DSN=redis://:${password}@localhost`);
+    git('tag', '-a', key, '-m', key);
+    const { passed, output } = scan();
+    assert.equal(passed, false);
+    assert.ok(!output.includes(key) && !output.includes(password));
+  });
+
   it('ignores URL fixtures, short passwords and variable references', () => {
-    const passwords = ['password', 'changeme', '${DB_PASSWORD}', '$DB_PASSWORD', 'short12'];
-    const hosts = ['localhost', '127.0.0.1', 'example.com', 'db.example.com'];
+    const passwords = ['password', 'changeme', '${DB_PASSWORD}', '$DB_PASSWORD', 'short12', 'abc%40def'];
+    const hosts = ['localhost', '[::1]', '127.0.0.1', 'example.com', 'db.example.com'];
     repoWith({
       'config.txt': [
         ...passwords.map((p) => `postgres://user:${p}@db.acme.internal:5432/app`),

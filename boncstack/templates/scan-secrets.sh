@@ -16,7 +16,6 @@ matches() {
   grep "$@" || test "$?" -eq 1
 }
 
-# Keep record headers and check each URL separately so a fixture cannot hide another URL on its line.
 matching_lines() {
   local header=$1
   shift
@@ -28,13 +27,14 @@ matching_lines() {
   matches -E -e "$header" -e '://.*@' "$2" | awk -v header="$header" '
     $0 ~ header { print; next }
     {
-      while (match($0, /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^:[:space:]\/@?#]*:[^[:space:]\/@?#]+@[a-zA-Z0-9_.-]+/)) {
+      while (match($0, /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^:[:space:]\/@?#]*:[^[:space:]\/@?#]+@([a-zA-Z0-9_.-]+|\[[a-fA-F0-9:.]+\])/)) {
         url = substr($0, RSTART, RLENGTH)
         $0 = substr($0, RSTART + RLENGTH)
         sub(/^[^:]+:\/\/[^:]*:/, "", url)
         split(url, parts, "@")
+        gsub(/%[[:xdigit:]][[:xdigit:]]/, "_", parts[1])
         if (length(parts[1]) < 8 || tolower(parts[1]) ~ /^(password|changeme|\$[a-z_][a-z0-9_]*|\$\{[^}]+\})$/) continue
-        if (tolower(parts[2]) ~ /^(localhost|127\.0\.0\.1)$|(^|\.)example\.com$/) continue
+        if (tolower(parts[2]) ~ /^(localhost|\[::1\]|127\.0\.0\.1)$|(^|\.)example\.com$/) continue
         print "hit"
         next
       }
@@ -54,10 +54,13 @@ message_refs() {
 # is an extended regex matching only that text. A path or an id isn't secret and the history may
 # name it, and a value under 8 characters ("1", "true") would match anything.
 env_patterns='
-const env = require("node:util").parseEnv(require("node:fs").readFileSync(".env", "utf8"));
+const { readFileSync } = require("node:fs");
+const env = require("node:util").parseEnv(readFileSync(".env", "utf8"));
+let report = process.argv[1] === "redact" ? readFileSync(0, "utf8") : null;
 function emit(kind, key, value) {
   for (const line of value.split("\n").map((l) => l.trim()).filter((l) => l.length >= 8)) {
-    console.log(kind, key, line.replace(/[.*+?(){|[\\$]/g, "[$&]").replace(/\^/g, "\\^"));
+    if (report !== null) report = report.replaceAll(line, "[redacted]");
+    else console.log(kind, key, line.replace(/[.*+?(){|[\\$]/g, "[$&]").replace(/\^/g, "\\^"));
   }
 }
 for (const [key, value] of Object.entries(env)) {
@@ -66,10 +69,11 @@ for (const [key, value] of Object.entries(env)) {
   if (!password) continue;
   let decoded = password;
   try { decoded = decodeURIComponent(password); } catch {} // A percent sign can be literal.
-  if (decoded.length < 8) continue;
+  if (decoded.length < 8 || /^(password|changeme|\$[a-z_]\w*|\$\{[^}]+\})$/i.test(decoded)) continue;
   emit("password", key, decoded);
   if (decoded !== password) emit("password", key, password);
-}'
+}
+if (report !== null) process.stdout.write(report);'
 
 # Each value goes to grep on stdin, so none is ever an argument or a file.
 stored_values() {
@@ -108,9 +112,15 @@ if [ -f "$personal" ]; then
 fi
 
 [ -z "$hits$stored$unread$envs$mine" ] && exit 0
-[ -n "$unread" ] && printf '%s\n' "$unread"
-[ -n "$hits" ] && printf 'keys or URL credentials in history:\n%s\n' "$hits"
-[ -n "$stored" ] && printf '.env values in history:\n%s\n' "$stored"
-[ -n "$envs" ] && printf 'env files in history:\n%s\n' "$envs"
-[ -n "$mine" ] && printf 'personal data in history:\n%s\n' "$mine"
+# A reported path or tag can itself contain a secret.
+redact() {
+  if [ -n "$stored" ]; then node -e "$env_patterns" redact 2>/dev/null; else cat; fi
+}
+{
+  [ -n "$unread" ] && printf '%s\n' "$unread"
+  [ -n "$hits" ] && printf 'keys or URL credentials in history:\n%s\n' "$hits"
+  [ -n "$stored" ] && printf '.env values in history:\n%s\n' "$stored"
+  [ -n "$envs" ] && printf 'env files in history:\n%s\n' "$envs"
+  [ -n "$mine" ] && printf 'personal data in history:\n%s\n' "$mine"
+} | redact | sed -E "s/($keys)/[redacted]/g"
 exit 1

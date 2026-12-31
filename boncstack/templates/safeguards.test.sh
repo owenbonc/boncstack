@@ -29,20 +29,23 @@ cp "$here/verify.sh" "$here/scan-secrets.sh" scripts/
 export PERSONAL_PATTERNS="$tmp/patterns"
 scripts/verify.sh secrets
 mkdir ../bin
-printf '#!/bin/bash\n[ "$1" != test ] || [ "$(cat "$VERIFY_LOCK/pid")" = "$PPID" ]\n' > ../bin/pnpm
+cat > ../bin/pnpm <<'SH'
+#!/bin/bash
+[ "$1" = test ] || exit 0
+[ "$(cat "$VERIFY_LOCK/pid")" = "$PPID" ] || exit 1
+if [ -f ../terminate ]; then kill -TERM "$PPID"; fi
+SH
 chmod +x ../bin/pnpm
 shasum -a 256 scripts/scan-secrets.sh > scripts/shared.sha256
 (
   export PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/verify.lock"
-  export HOLDER=$$
+  export HOLDER=$$ POLLS="$tmp/polls"
   cat > ../bin/sleep <<'SH'
 #!/bin/bash
-# Turn the first wait into a live holder, then release after two more polls.
-echo poll >> ../polls
-case $(wc -l < ../polls | tr -d ' ') in
+echo poll >> "$POLLS"
+case $(wc -l < "$POLLS" | tr -d ' ') in
   1) echo "$HOLDER" > "$VERIFY_LOCK/pid" ;;
-  2) ;;
-  4) ;;
+  2) test "$(cat "$VERIFY_LOCK/pid")" = "$HOLDER" ;;
   *) rm -f "$VERIFY_LOCK/pid" && rmdir "$VERIFY_LOCK" ;;
 esac
 SH
@@ -61,10 +64,22 @@ SH
   touch "$VERIFY_LOCK/pid"
   scripts/verify.sh
   test ! -e "$VERIFY_LOCK"
-  test "$(wc -l < ../polls)" -eq 4
+  test "$(wc -l < ../polls)" -eq 3
   test "$(grep -Fc "$VERIFY_LOCK" ../wait-log)" = 1
-  grep -Fq "$HOLDER" ../wait-log
-  # The previous owner releases between a failed mkdir and the PID read.
+  grep -Fq "Waiting for PID $HOLDER to release $VERIFY_LOCK" ../wait-log
+  touch ../terminate
+  reject scripts/verify.sh
+  test ! -e "$VERIFY_LOCK"
+  rm ../terminate
+  mkdir ../target
+  ln -s "$tmp/target" "$VERIFY_LOCK"
+  reject scripts/verify.sh
+  grep -q "Cannot acquire" ../rejected
+  rm "$VERIFY_LOCK"
+  chmod 500 ../target
+  VERIFY_LOCK="$tmp/target" reject scripts/verify.sh
+  grep -q "Cannot acquire" ../rejected
+  chmod 700 ../target
   cat > ../bin/mkdir <<'SH'
 #!/bin/bash
 if [ ! -f ../released ]; then touch ../released; exit 1; fi
@@ -73,6 +88,14 @@ SH
   chmod +x ../bin/mkdir
   scripts/verify.sh
   test ! -e "$VERIFY_LOCK"
+  cat > ../bin/ln <<'SH'
+#!/bin/bash
+echo "$HOLDER" > "$VERIFY_LOCK/pid"
+exec /bin/ln "$@"
+SH
+  chmod +x ../bin/ln
+  reject scripts/verify.sh
+  test "$(cat "$VERIFY_LOCK/pid")" = "$HOLDER"
 )
 echo '[' > "$PERSONAL_PATTERNS"
 reject scripts/verify.sh secrets
