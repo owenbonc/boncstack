@@ -83,12 +83,20 @@ function runsOnPullRequest(workflow) {
   }
   const after = text.slice(header.index + header[0].length);
   const block = /^((?:(?:[ \t]+[^\n]*|-[ \t]+[^\n]*|[ \t]*#[^\n]*|[ \t]*)\n)*)/.exec(after)[1];
-  const lines = block.split('\n').filter((line) => !/^[ \t]*(?:#.*)?$/.test(line));
+  let offset = header.index + header[0].length;
+  const lines = [];
+  for (const line of block.split('\n')) {
+    if (/^[ \t]*(?:#.*)?$/.test(line)) {
+      if (lines.length === 0) offset += line.length + 1;
+      continue;
+    }
+    if (lines.length === 0) offset += line.length - line.trimStart().length;
+    lines.push(line);
+  }
   if (lines.length === 0) badOn();
   const first = lines[0];
   const firstTrimmed = first.trimStart();
   if (firstTrimmed.startsWith('[') || firstTrimmed.startsWith('{')) {
-    const offset = header.index + header[0].length + block.indexOf(first) + (first.length - firstTrimmed.length);
     return parseFlowOn(text, offset);
   }
   const indent = /^([ \t]*)/.exec(first)[1];
@@ -190,7 +198,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       entries = JSON.parse(gh(['api', `repos/${repo}/contents/.github/workflows${query}`]));
     } catch (err) {
       const detail = `${err.stdout ?? ''}${err.stderr ?? ''}`;
-      if (/\b404\b/.test(detail) && !/No commit found/i.test(detail)) return [];
+      if (/(?:\bHTTP 404\b|"status"\s*:\s*"404")/.test(detail) && !/No commit found/i.test(detail)) return [];
       throw err;
     }
     if (!Array.isArray(entries)) return [];

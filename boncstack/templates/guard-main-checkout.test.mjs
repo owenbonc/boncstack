@@ -105,10 +105,14 @@ describe('main-checkout guard', () => {
       `git --work-tree=${main} --git-dir=${main}/.git restore .`,
       `git --work-tree ${main} checkout .`,
       `true | git -c a=b -C ${main} clean -fd`,
+      `git -C ${beside} -C${main} commit -m x`,
+      `git -C .. -C app commit -m x`,
+      `git -C .. --work-tree=app commit -m x`,
     ]) {
       assert.equal(bash(command, beside), 2, command);
     }
     assert.equal(bash('git commit -m x', main), 2);
+    assert.equal(bash(`git commit -C ${beside}`, main), 2);
   });
 
   it('allows git in a worktree, and reading in the main checkout', () => {
@@ -125,6 +129,7 @@ describe('main-checkout guard', () => {
       `git log > ${path.join(root, 'log.txt')}`,
       'find . -name "*.ts"',
       `git -C ${beside} commit -m x`,
+      'git -C .. -C linked commit -m x',
       'git fetch origin && git worktree add .claude/worktrees/x -b x origin/main',
       'git log --grep merge',
       'git diff main -- scripts/merge-gate.mjs',
@@ -156,6 +161,8 @@ describe('main-checkout guard', () => {
       `find ${main} -type f -exec sed -i s/a/b/ {} +`,
       `x=$(rm ${file})`,
       `echo "$(touch ${file})"`,
+      `echo "$(echo ')' ; rm ${file})"`,
+      `echo "$(case x in a) rm ${file};; esac)"`,
       `if true; then touch ${file}; fi`,
       `cd ../app && touch new.txt`,
       `sudo -n env A=1 touch ${file}`,
@@ -271,6 +278,7 @@ describe('main-checkout guard', () => {
       'pgrep -f next-server | xargs kill',
       "trap 'pkill -f next-server' EXIT",
       'case $1 in stop) pkill node;; esac',
+      `echo "$(echo 'a)' && pkill node)"`,
     ]) {
       assert.equal(bash(byName, beside), 2, byName);
     }

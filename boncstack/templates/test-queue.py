@@ -129,8 +129,21 @@ def open_lock(suite, explicit):
             dst = os.fstat(dir_fd)
             if dst.st_uid != uid or stat.S_IMODE(dst.st_mode) != 0o700:
                 fail(f"lock directory {open_parent} must be owned by uid {uid} with mode 0700")
+        # Split O_CREAT|O_EXCL from O_NOFOLLOW open: macOS APFS raises ENOENT on concurrent O_CREAT|O_NOFOLLOW.
+        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
         try:
-            fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=dir_fd)
+            for attempt in range(3):
+                try:
+                    fd = os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=dir_fd)
+                    break
+                except FileExistsError:
+                    pass
+                try:
+                    fd = os.open(name, flags, dir_fd=dir_fd)
+                    break
+                except FileNotFoundError:
+                    if attempt == 2:
+                        raise
         except OSError as err:
             fail(f"cannot open lock file {lock_path}: {err}")
     finally:

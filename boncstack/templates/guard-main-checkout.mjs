@@ -15,10 +15,12 @@ import { fileURLToPath } from 'node:url';
 // Words that run the command after them, options and their values included.
 const WRAPPER = /^(?:(?:then|do|else|elif|if|while|until|!|\{|\w+=\S*|export|local)\s+|(?:sudo|command|env|nohup|exec|xargs|time|timeout|nice|caffeinate)\s+(?:-[ugCskI]\s+\S+\s+|(?:-\S+|\d\S*)\s+)*)/;
 const REMOVES = /^(?:rm|mv|find\s.*\s-(?:delete|exec|execdir))(?=\s|$)/;
+const GIT_WRITE =
+  /^git((?:\s+(?:-[Cc]|--work-tree|--git-dir)\s+\S+|\s+-(?!(?:[Cc]|-work-tree|-git-dir)\s)\S+)*)\s+(?:add|am|apply|bisect|checkout|cherry-pick|clean|commit|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash(?!\s+(?:list|show))|switch)(?=\s|$)/;
 const WRITES = [
   /^(?:rmdir|unlink|cp|ln|touch|mkdir|tee|truncate|chmod|chown|install|rsync|ditto|patch|apply_patch|dd|gh\s+pr\s+checkout)(?=\s|$)/,
   /^(?:g?sed|perl|ruby)\s(?:.*\s)?-(?![MmIe])(?:\w*i|-in-place)/,
-  /^git(?:\s+(?:-[Cc]|--work-tree|--git-dir)\s+\S+|\s+-(?!(?:[Cc]|-work-tree|-git-dir)\s)\S+)*\s+(?:add|am|apply|bisect|checkout|cherry-pick|clean|commit|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash(?!\s+(?:list|show))|switch)(?=\s|$)/,
+  GIT_WRITE,
 ];
 
 let antigravity = false;
@@ -65,33 +67,6 @@ const inMain = (target, main) =>
 
 const SPACE = '\x1f';
 
-function keepOuterSpaces(text, unwrap) {
-  let out = '';
-  for (let i = 0; i < text.length; ) {
-    if (text[i] === '$' && text[i + 1] === '(') {
-      let depth = 1;
-      const start = i + 2;
-      for (i = start; i < text.length && depth > 0; i++) {
-        if (text[i] === '(') depth++;
-        else if (text[i] === ')') depth--;
-      }
-      out += depth === 0 ? `$(${unwrap(text.slice(start, i - 1))})` : `$(${unwrap(text.slice(start))}`;
-    } else if (text[i] === '`') {
-      const end = text.indexOf('`', i + 1);
-      if (end === -1) {
-        out += `\`${unwrap(text.slice(i + 1))}`;
-        break;
-      }
-      out += `\`${unwrap(text.slice(i + 1, end))}\``;
-      i = end + 1;
-    } else {
-      const ch = text[i++];
-      out += ch === ' ' ? SPACE : /[\s;&|<>()]/.test(ch) ? '_' : ch;
-    }
-  }
-  return out;
-}
-
 /** The command with nothing left to misread: no comments, no heredoc a shell doesn't read, no spaces inside quotes. */
 function plain(command, depth = 0) {
   const step = (
@@ -112,7 +87,10 @@ function plain(command, depth = 0) {
         return `${script};${depth < 4 ? plain(inner, depth + 1) : inner};`;
       }
       if (double !== undefined && /\$\(|`/.test(text)) {
-        return keepOuterSpaces(text, (sub) => (depth < 4 ? plain(sub, depth + 1) : sub));
+        const cut = text.search(/\$\(|`/);
+        const prefix = text.slice(0, cut).replaceAll(' ', SPACE).replace(/[\s;&|<>()]/g, '_');
+        const rest = text.slice(cut);
+        return `${prefix ? `${prefix};` : ''}${depth < 4 ? plain(rest, depth + 1) : rest}`;
       }
       return text.replaceAll(' ', SPACE).replace(/[\s;&|<>()]/g, '_');
     },
@@ -130,9 +108,9 @@ function shellTargets(command, cwd, main) {
   let dir = cwd;
   let last = cwd;
   let piped = [];
-  const at = (word) =>
+  const resolve = (base, word) =>
     path.resolve(
-      dir,
+      base,
       word
         .replace(/^~(?=\/|$)/, homedir())
         .replace(/\$\{?(\w+)\}?/g, (all, name) => vars.get(name) ?? process.env[name] ?? all)
@@ -140,6 +118,7 @@ function shellTargets(command, cwd, main) {
         // From here on only the shell knows the name: the folder before it counts.
         .replace(/[^/]*[$*?[][\s\S]*$/, '') || '.',
     );
+  const at = (word) => resolve(dir, word);
   for (const [, part, end] of plain(command).matchAll(/([^\n;&|()`]*)(\|\||[\n;&|()`]|$)/g)) {
     let text = part.trim();
     for (const [, file] of text.matchAll(/>\|?\s*([^\s<>]+)/g)) targets.push(at(file));
@@ -155,9 +134,17 @@ function shellTargets(command, cwd, main) {
     if (name === 'cd' || name === 'pushd') [last, dir] = [dir, words[0] === '-' || words[0] === '$OLDPWD' ? last : at(words[0] ?? '~')];
     else if (name === 'popd') [last, dir] = [dir, last];
     else if (remove || WRITES.some((pattern) => pattern.test(text))) {
-      const elsewhere = name === 'git' && /^git\s(?:.*\s)??(?:-C\s*|--work-tree[\s=]+)(\S+)/.exec(text)?.[1];
+      const gitDirs = [];
+      if (name === 'git') {
+        let gitDir = dir;
+        for (const [, flag, arg] of (GIT_WRITE.exec(text)?.[1] ?? '').matchAll(/\s+(?:(-C)\s*|--work-tree[\s=]+)(\S+)/g)) {
+          const target = resolve(gitDir, arg);
+          if (flag) gitDir = target;
+          gitDirs.push(target);
+        }
+      }
       const candidates = remove ? words.filter((word) => !word.startsWith('-')).map(at) : paths;
-      const touched = [elsewhere ? at(elsewhere) : dir, ...candidates, ...(fed ? piped : [])];
+      const touched = [...(gitDirs.length > 0 ? gitDirs : [dir]), ...candidates, ...(fed ? piped : [])];
       // Removing or moving a folder takes the main checkout along when it is somewhere inside.
       const takes = remove && touched.slice(1).some((target) => `${main}/`.startsWith(`${real(target)}/`));
       targets.push(...touched, ...(takes ? [main] : []));

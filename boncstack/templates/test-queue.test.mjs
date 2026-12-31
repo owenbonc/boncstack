@@ -89,6 +89,16 @@ describe('test-queue.py', () => {
     for (let i = 0; i < 8; i += 2) assert.equal(order[i + 1], order[i].replace('-start', '-end'));
   });
 
+  it('handles parallel startups racing to create a fresh lock file', async (t) => {
+    const { dir } = scratch(t);
+    for (let round = 0; round < 10; round++) {
+      const freshLock = path.join(dir, `race-${round}.lock`);
+      const runs = Array.from({ length: 8 }, () => start('true', { args: ['--lock', freshLock] }));
+      const results = await Promise.all(runs.map((r) => r.exited));
+      for (const r of results) assert.equal(r.code, 0, r.stderr);
+    }
+  });
+
   it('lets separate --name suites run concurrently', async (t) => {
     const repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'queue-suites-')));
     t.after(() => rmSync(repo, { recursive: true, force: true }));
@@ -206,8 +216,8 @@ describe('test-queue.py', () => {
     execFileSync('mkfifo', [fifo]);
 
     for (const [bad, pattern] of [
-      [symFile, /^test-queue: /],
-      [danglingSym, /^test-queue: /],
+      [symFile, /^test-queue: cannot open lock file /],
+      [danglingSym, /^test-queue: cannot open lock file /],
       [subDir, /^test-queue: /],
       [fifo, /^test-queue: .*regular file/],
       [path.join(symDir, 'x.lock'), /^test-queue: /],

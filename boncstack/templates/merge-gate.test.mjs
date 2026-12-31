@@ -293,6 +293,7 @@ jobs:
     const flowMapNoPr = `on: { push: { tags: ['v*'] } }\njobs:\n  g:\n    runs-on: ubuntu-latest\n`;
     const multiFlowSeq = `on: [\n  push,\n  pull_request\n]\njobs:\n  h:\n    runs-on: ubuntu-latest\n`;
     const multiFlowSeqNoPr = `on: [\n  push,\n  workflow_dispatch,\n]\njobs:\n  h2:\n    runs-on: ubuntu-latest\n`;
+    const commentedFlowSeq = `on:\n  #   [\n  [\n    pull_request\n  ]\njobs:\n  h3:\n    runs-on: ubuntu-latest\n`;
     const reviewOnly = `on:\n  pull_request_review:\n    types: [submitted]\njobs:\n  i:\n    runs-on: ubuntu-latest\n`;
     assert.deepEqual(
       prWorkflowJobs([
@@ -306,9 +307,10 @@ jobs:
         flowMapNoPr,
         multiFlowSeq,
         multiFlowSeqNoPr,
+        commentedFlowSeq,
         reviewOnly,
       ]),
-      ['a', 'b', 'c', 'd', 'e', 'f', 'h'],
+      ['a', 'b', 'c', 'd', 'e', 'f', 'h', 'h3'],
     );
   });
 
@@ -377,8 +379,8 @@ if (args[0] === 'pr' && args[1] === 'view') {
 `,
     );
     chmodSync(fakeGh, 0o755);
-    const run = () =>
-      spawnSync(process.execPath, [gate, '42', 'owenbonc/boncstack'], {
+    const run = (repo = 'owenbonc/boncstack') =>
+      spawnSync(process.execPath, [gate, '42', repo], {
         env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` },
         encoding: 'utf8',
       });
@@ -438,5 +440,18 @@ if (args[0] === 'pr' && args[1] === 'view') {
     );
     const serverError = run();
     assert.notEqual(serverError.status, 0);
+
+    writeFileSync(
+      state,
+      JSON.stringify({
+        pr: pr({ baseRefName: 'issue-404', statusCheckRollup: [{ name: 'test', conclusion: 'SUCCESS' }] }),
+        failRef: 'issue-404',
+        failMessage:
+          'gh: Get "https://api.github.com/repos/owenbonc/site-404/contents/.github/workflows?ref=issue-404": dial tcp: i/o timeout (HTTP 500)\n',
+      }),
+    );
+    const timeoutWith404Url = run('owenbonc/site-404');
+    assert.equal(timeoutWith404Url.status, 1);
+    assert.equal(timeoutWith404Url.stdout, '');
   });
 });

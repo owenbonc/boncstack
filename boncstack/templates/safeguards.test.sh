@@ -14,6 +14,10 @@ cd "$tmp"
 reject() {
   if "$@" >"$tmp/rejected" 2>&1; then echo "Unexpected success: $1"; exit 1; fi
 }
+no_match() {
+  test -f "$2"
+  if grep -q "$1" "$2"; then echo "Unexpected match: $1"; exit 1; fi
+}
 reject bash "$here/verify.sh" secrets
 git init -q repo
 cd repo
@@ -75,13 +79,13 @@ wait "$holder_pid"
 holder_pid=''
 verify_pid=''
 grep -q '^READY$' "$tmp/wait.out"
-! grep -q 'waiting for' "$tmp/wait.out"
+no_match 'waiting for' "$tmp/wait.out"
 ln -s "$tmp/verify.lock" "$tmp/bad.lock"
 reject env PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/bad.lock" scripts/verify.sh
 grep -q '^test       FAIL$' "$tmp/rejected"
 grep -q '^build      ok$' "$tmp/rejected"
 grep -q '^secrets    ok$' "$tmp/rejected"
-! grep -q 'stale-lint-output' "$tmp/rejected"
+no_match 'stale-lint-output' "$tmp/rejected"
 # verify.sh secrets forwards extra refs so pre-push can scan pushed OIDs that aren't HEAD.
 git checkout -qb other
 printf '%s%s\n' 'sk_live_' 'A1b2C3A1b2C3A1b2C3A1b2C3' > leak.txt
