@@ -17,7 +17,7 @@ When any finding is unclear, settle it before fixing any of them: findings are o
 ## Fixing
 
 - Blockers and safety-critical findings first, then simple fixes, then complex ones.
-- One finding at a time, with its tests run after each and `scripts/verify.sh` at the end.
+- One finding at a time, with its tests run after each and the local checks (AGENTS.md's `Full suite:` line) at the end.
 - A finding about behaviour gets a failing test before its fix, as in the bug track.
 
 ## Reporting back
