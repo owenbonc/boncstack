@@ -53,6 +53,7 @@ test("a project that takes one script keeps its own versions of the others", (t)
 
 test('wires every app to run the scripts, and leaves the hooks and settings of the project alone', (t) => {
   const { dir, sync } = project(t);
+  const antigravity = path.join(dir, '.agents', 'hooks.json');
   const claude = path.join(dir, '.claude', 'settings.json');
   const codex = path.join(dir, '.codex', 'hooks.json');
   const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -65,6 +66,14 @@ test('wires every app to run the scripts, and leaves the hooks and settings of t
     'node scripts/wrap.mjs scripts/guard-main-checkout.mjs',
     'node .claude/scripts/guard-main-checkout.mjs',
   ].map((command) => ({ type: 'command', command, timeout: 30 }));
+  mkdirSync(path.dirname(antigravity));
+  writeFileSync(
+    antigravity,
+    JSON.stringify({
+      'lint-checker': { PostToolUse: [{ matcher: 'run_command', hooks: [own] }] },
+      'guard-main-checkout': { enabled: false },
+    }),
+  );
   mkdirSync(path.dirname(claude));
   writeFileSync(
     claude,
@@ -76,10 +85,14 @@ test('wires every app to run the scripts, and leaves the hooks and settings of t
       },
     }),
   );
+  assert.match(sync().stdout, /hooks missing or different: \.agents\/hooks\.json/);
   assert.match(sync().stdout, /hooks missing or different: \.claude\/settings\.json\nhooks missing or different: \.codex\/hooks\.json/);
   assert.equal(existsSync(codex), false);
   sync('--write');
   assert.equal(sync().status, 0);
+  assert.deepEqual(read(antigravity)['lint-checker'], { PostToolUse: [{ matcher: 'run_command', hooks: [own] }] });
+  assert.equal(read(antigravity)['guard-main-checkout'].enabled, false);
+  assert.match(read(antigravity)['guard-main-checkout'].PreToolUse[0].matcher, /edit_file/);
   assert.deepEqual(read(claude).permissions, { allow: ['Bash(ls)'] });
   assert.deepEqual(read(claude).hooks.PreToolUse[0], { matcher: 'Edit', hooks: [own] });
   assert.deepEqual(read(claude).hooks.Stop, [{ hooks: kept }]);
@@ -105,6 +118,7 @@ test('wires only the scripts a project takes', (t) => {
   sync('--write', 'compact-hooks.mjs');
   const { hooks } = JSON.parse(readFileSync(path.join(dir, '.codex', 'hooks.json'), 'utf8'));
   assert.deepEqual(Object.keys(hooks), ['SessionStart']);
+  assert.equal(existsSync(path.join(dir, '.agents', 'hooks.json')), false);
 });
 
 test('every script runs when the skill is loaded through a linked folder', (t) => {

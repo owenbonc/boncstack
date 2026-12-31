@@ -288,6 +288,33 @@ describe('main-checkout guard', () => {
     }
   });
 
+  it('refuses Antigravity toolCall edits and commands with JSON deny and exit 0', () => {
+    const run = (toolCall, cwd = main) =>
+      spawnSync(process.execPath, [path.join(main, 'scripts', 'guard.mjs')], {
+        input: JSON.stringify({ hookEventName: 'PreToolUse', cwd, toolCall }),
+        encoding: 'utf8',
+      });
+    for (const [toolCall, cwd] of [
+      [{ name: 'edit_file', args: { Path: path.join(main, 'README.md') } }, main],
+      [{ name: 'write_file', args: { Path: path.join(main, 'new.txt') } }, beside],
+      [{ name: 'run_command', args: { CommandLine: `touch ${path.join(main, 'x')}` } }, beside],
+      [{ name: 'run_command', args: { CommandLine: 'pkill node' } }, beside],
+    ]) {
+      const result = run(toolCall, cwd);
+      assert.equal(result.status, 0, JSON.stringify(toolCall));
+      assert.equal(JSON.parse(result.stdout).decision, 'deny', JSON.stringify(toolCall));
+    }
+    for (const [toolCall, cwd] of [
+      [{ name: 'edit_file', args: { Path: path.join(beside, 'README.md') } }, beside],
+      [{ name: 'write_file', args: { Path: path.join(main, '.resume-note') } }, main],
+      [{ name: 'run_command', args: { CommandLine: 'git status' } }, main],
+    ]) {
+      const result = run(toolCall, cwd);
+      assert.equal(result.status, 0, JSON.stringify(toolCall));
+      assert.equal(result.stdout, '', JSON.stringify(toolCall));
+    }
+  });
+
   it('refuses a call it cannot read', () => {
     const run = spawnSync(process.execPath, [path.join(main, 'scripts', 'guard.mjs')], { input: 'not json' });
     assert.equal(run.status, 2);

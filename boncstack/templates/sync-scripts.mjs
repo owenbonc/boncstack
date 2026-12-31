@@ -85,12 +85,27 @@ for (const app of readdirSync(apps)) {
   if (!file || !wiring) continue;
   const settings = path.join(root, file);
   const now = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : {};
-  const hooks = wire(now.hooks ?? {}, JSON.parse(wiring).hooks);
-  if (isDeepStrictEqual(hooks, now.hooks ?? {})) continue;
+  const shown = JSON.parse(wiring);
+  let next;
+  if (shown.hooks) {
+    const hooks = wire(now.hooks ?? {}, shown.hooks);
+    if (isDeepStrictEqual(hooks, now.hooks ?? {})) continue;
+    next = { ...now, hooks };
+  } else {
+    next = { ...now };
+    for (const [name, events] of Object.entries(shown)) {
+      const { enabled, ...nowEvents } = now[name] ?? {};
+      const wired = wire(nowEvents, events);
+      if (Object.keys(wired).length > 0) next[name] = enabled === undefined ? wired : { enabled, ...wired };
+      else if (enabled === undefined) delete next[name];
+      else next[name] = { enabled };
+    }
+    if (isDeepStrictEqual(next, now)) continue;
+  }
   stale.push(`hooks missing or different: ${file}`);
   if (!write) continue;
   mkdirSync(path.dirname(settings), { recursive: true });
-  writeFileSync(settings, `${JSON.stringify({ ...now, hooks }, null, 2)}\n`);
+  writeFileSync(settings, `${JSON.stringify(next, null, 2)}\n`);
 }
 process.stdout.write(stale.length > 0 ? `${stale.join('\n')}\n` : 'shared scripts and hooks match\n');
 if (own.length > 0) process.stdout.write(`the project's own, left alone: ${own.join(', ')}\n`);
