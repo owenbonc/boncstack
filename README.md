@@ -66,8 +66,8 @@ Each agent's model follows its task, not its role. The rules name three tiers, a
 
 | Tier | For | Claude Code | Codex | Antigravity |
 |---|---|---|---|---|
-| Strong | code a non-negotiable rule guards, or a design not yet settled | Opus | GPT-6.3 Astra | Gemini 4 Carbon |
-| Standard | settled work that needs judgment | Sonnet | GPT-6.2 Sol | Gemini 4 Neon |
+| Strong | code a non-negotiable rule guards, or a design not yet settled | Opus | GPT-6.3 Astra | Gemini 4 Neon (High; Carbon when picked) |
+| Standard | settled work that needs judgment | Sonnet | GPT-6.2 Sol | Gemini 4 Neon (Medium) |
 | Light | work that needs none | Haiku | GPT-6 Luna | Gemini 4 Hydrogen |
 
 The model picked in the app's model picker is the orchestrator's; the table picks the subagents' from the same provider. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality** (the default), **efficient** or **budget**, named in the request or by a `Priority:` line in the project's AGENTS.md. Efficient is quality with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Budget picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
