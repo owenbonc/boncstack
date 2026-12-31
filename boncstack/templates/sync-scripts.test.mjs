@@ -21,10 +21,12 @@ test('reports missing copies, writes them, then agrees', (t) => {
   const before = sync();
   assert.equal(before.status, 1);
   assert.match(before.stdout, /missing: scripts\/scan-secrets\.sh/);
+  assert.match(before.stdout, /missing: scripts\/test-queue\.py/);
   assert.equal(sync('--write').status, 0);
   assert.equal(sync().status, 0);
   assert.equal(run('shasum', '-a', '256', '-c', 'scripts/shared.sha256').status, 0);
   assert.equal(run('scripts/merge-gate.mjs').status, 64);
+  assert.equal(run('scripts/test-queue.py', '--help').status, 0);
 });
 
 test('an edited copy fails the checksum and is named, and nothing is written without --write', (t) => {
@@ -44,7 +46,7 @@ test("a project that takes one script keeps its own versions of the others", (t)
   for (const args of [[], ['--write']]) {
     const { status, stdout } = sync(...args);
     assert.equal(status, 0);
-    assert.match(stdout, /own, left alone: guard-main-checkout\.mjs, merge-gate\.mjs, scan-secrets\.sh/);
+    assert.match(stdout, /own, left alone: guard-main-checkout\.mjs, merge-gate\.mjs, scan-secrets\.sh, test-queue\.py/);
   }
   assert.equal(readFileSync(gate, 'utf8'), '// stricter\n');
   assert.equal(existsSync(path.join(dir, 'scripts', 'scan-secrets.sh')), false);
@@ -126,6 +128,7 @@ test('every script runs when the skill is loaded through a linked folder', (t) =
   const linked = path.join(dir, 'linked');
   symlinkSync(templates, linked);
   assert.equal(run('node', path.join(linked, 'merge-gate.mjs')).status, 64);
+  assert.equal(run(path.join(linked, 'test-queue.py'), '--help').status, 0);
   assert.equal(run('node', path.join(linked, 'strip-comments.mjs')).status, 64);
   assert.equal(run('node', path.join(linked, 'sync-scripts.mjs')).status, 1);
   const hook = spawnSync('node', [path.join(linked, 'compact-hooks.mjs')], { input: 'not json', encoding: 'utf8' });

@@ -87,7 +87,7 @@ boncstack/
   environment.md which app file to read, and what holds in every app
   apps/          one file per app: models for each tier, agents, hooks, skills, limits
   templates/     scripts the same in every project, copied and wired by sync-scripts.mjs:
-                 scan-secrets.sh, merge-gate.mjs, guard-main-checkout.mjs, compact-hooks.mjs;
+                 scan-secrets.sh, merge-gate.mjs, guard-main-checkout.mjs, compact-hooks.mjs, test-queue.py;
                  files each project adapts: verify.sh, agent-setup.sh, ci.yml, AGENTS.md;
                  briefs, the hand-over note and the module map; and tools run from here:
                  strip-comments.mjs (the blind review's copy), clean-worktrees.mjs

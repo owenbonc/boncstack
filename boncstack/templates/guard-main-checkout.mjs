@@ -63,6 +63,8 @@ const inMain = (target, main) =>
   path.basename(target) !== '.resume-note' &&
   (ownedByMain(path.join(real(path.dirname(target)), path.basename(target)), main) || ownedByMain(real(target), main));
 
+const SPACE = '\x1f';
+
 /** The command with nothing left to misread: no comments, no heredoc a shell doesn't read, no spaces inside quotes. */
 function plain(command) {
   return command
@@ -72,7 +74,7 @@ function plain(command) {
     .replace(/\\\n|(?<![^\s;])#[^\n]*|((?:\s-\w*c|\beval|\btrap)\s+)?(?:(?<!\w)'([^']*)'|"((?:\\.|[^"\\])*)")/g, (all, script, single, double) => {
       const text = single ?? double;
       if (text === undefined) return ' ';
-      return script || (double && /\$\(|`/.test(text)) ? `${script ?? ''};${text};` : text.replace(/[\s;&|<>()]/g, '_');
+      return script || (double && /\$\(|`/.test(text)) ? `${script ?? ''};${text};` : text.replaceAll(' ', SPACE).replace(/[\s;&|<>()]/g, '_');
     })
     // Streams and /dev/null are no files.
     .replace(/\d*>&(?:\d|-)|(?:\d|&)?>>?\s*\/dev\/\w+/g, ' ');
@@ -93,6 +95,7 @@ function shellTargets(command, cwd, main) {
       word
         .replace(/^~(?=\/|$)/, homedir())
         .replace(/\$\{?(\w+)\}?/g, (all, name) => vars.get(name) ?? process.env[name] ?? all)
+        .replaceAll(SPACE, ' ')
         // From here on only the shell knows the name: the folder before it counts.
         .replace(/[^/]*[$*?[][\s\S]*$/, '') || '.',
     );

@@ -302,6 +302,7 @@ describe('main-checkout guard', () => {
     ]) {
       const result = run(toolCall, cwd);
       assert.equal(result.status, 0, JSON.stringify(toolCall));
+      assert.notEqual(result.stdout.trim(), '', JSON.stringify(toolCall));
       assert.equal(JSON.parse(result.stdout).decision, 'deny', JSON.stringify(toolCall));
     }
     for (const [toolCall, cwd] of [
@@ -313,6 +314,54 @@ describe('main-checkout guard', () => {
       assert.equal(result.status, 0, JSON.stringify(toolCall));
       assert.equal(result.stdout, '', JSON.stringify(toolCall));
     }
+  });
+
+  it('refuses quoted paths into a main checkout whose own path contains a space', (t) => {
+    const spacedRoot = realpathSync(mkdtempSync(path.join(tmpdir(), 'guard space-')));
+    t.after(() => rmSync(spacedRoot, { recursive: true, force: true }));
+    const spacedMain = path.join(spacedRoot, 'my app');
+    const spacedBeside = path.join(spacedRoot, 'my linked');
+    execFileSync('git', ['init', '-q', spacedMain]);
+    mkdirSync(path.join(spacedMain, 'scripts'));
+    copyFileSync(fileURLToPath(new URL('./guard-main-checkout.mjs', import.meta.url)), path.join(spacedMain, 'scripts', 'guard.mjs'));
+    writeFileSync(path.join(spacedMain, 'README.md'), 'hi\n');
+    const sgit = (...args) =>
+      execFileSync('git', ['-C', spacedMain, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args]);
+    sgit('add', '-A');
+    sgit('commit', '-qm', 'base');
+    sgit('worktree', 'add', '-q', '-b', 'work', spacedBeside);
+
+    const guard = path.join(spacedMain, 'scripts', 'guard.mjs');
+    const runClaude = (command, cwd = spacedBeside) =>
+      spawnSync(process.execPath, [guard], {
+        input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd }),
+        encoding: 'utf8',
+      }).status;
+    const runAgy = (CommandLine, cwd = spacedBeside) =>
+      spawnSync(process.execPath, [guard], {
+        input: JSON.stringify({ hookEventName: 'PreToolUse', cwd, toolCall: { name: 'run_command', args: { CommandLine } } }),
+        encoding: 'utf8',
+      });
+
+    for (const command of [
+      `touch "${spacedMain}/file"`,
+      `rm '${spacedMain}/my file.txt'`,
+      `echo x > "${spacedMain}/my notes.txt"`,
+      `D="${spacedMain}"; rm "$D/README.md"`,
+      `git -C "${spacedMain}" commit -m x`,
+      `cd "${spacedMain}" && git pull`,
+    ]) {
+      assert.equal(runClaude(command), 2, command);
+      const agy = runAgy(command);
+      assert.equal(agy.status, 0, command);
+      assert.notEqual(agy.stdout.trim(), '', command);
+      assert.equal(JSON.parse(agy.stdout).decision, 'deny', command);
+    }
+
+    assert.equal(runClaude(`touch "${spacedBeside}/file"`), 0);
+    const allowed = runAgy(`touch "${spacedBeside}/file"`);
+    assert.equal(allowed.status, 0);
+    assert.equal(allowed.stdout, '');
   });
 
   it('refuses a call it cannot read', () => {

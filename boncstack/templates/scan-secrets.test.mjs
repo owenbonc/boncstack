@@ -44,8 +44,8 @@ function repoWith(files, env = '', message = 'Synthetic commit') {
   writeFileSync(path.join(repo, '.env'), env);
 }
 
-function scan(env = {}) {
-  const run = spawnSync('bash', [scanner], {
+function scan(env = {}, args = []) {
+  const run = spawnSync('bash', [scanner, ...args], {
     cwd: repo,
     env: { ...process.env, PERSONAL_PATTERNS: path.join(repo, 'no-patterns'), ...env },
     encoding: 'utf8',
@@ -369,6 +369,118 @@ describe('scan-secrets.sh', () => {
 
     assert.equal(passed, false);
     assert.ok(output.includes('cv.txt') && !output.includes('555'), output);
+  });
+
+  it('fails when a commit body line starts with 0x1e followed by a secret', () => {
+    const key = 'sk_live_' + 'A1b2C3'.repeat(4);
+    repoWith({}, '', `Clean subject\n\n\x1efake header ${key}`);
+    rmSync(path.join(repo, '.env'));
+    const commit = git('rev-parse', '--short', 'HEAD').toString().trim();
+
+    const { passed, output } = scan();
+
+    assert.equal(passed, false);
+    assert.ok(output.includes(`commit ${commit}`), output);
+    assert.ok(!output.includes(key), output);
+  });
+
+  it('catches and redacts a key appearing only in an annotated or lightweight tag name', () => {
+    const annotatedKey = 'sk_live_' + 'B2c3D4'.repeat(4);
+    repoWith({});
+    rmSync(path.join(repo, '.env'));
+    git('tag', '-a', `rel-${annotatedKey}`, '-m', 'Clean release message');
+
+    const annotated = scan();
+    assert.equal(annotated.passed, false);
+    assert.ok(annotated.output.includes('tag rel-[redacted]'), annotated.output);
+    assert.ok(!annotated.output.includes(annotatedKey), annotated.output);
+
+    git('tag', '-d', `rel-${annotatedKey}`);
+    const lightKey = 'whsec_' + 'C3d4E5'.repeat(4);
+    git('tag', `light-${lightKey}`);
+
+    const light = scan();
+    assert.equal(light.passed, false);
+    assert.ok(light.output.includes('tag light-[redacted]'), light.output);
+    assert.ok(!light.output.includes(lightKey), light.output);
+  });
+
+  it('catches secrets in commit author/committer metadata and personal patterns in messages and metadata', () => {
+    const key = 'sk_live_' + 'D4e5F6'.repeat(4);
+    repoWith({});
+    rmSync(path.join(repo, '.env'));
+    execFileSync(
+      'git',
+      ['-C', repo, '-c', `user.name=${key}`, '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'Clean commit'],
+    );
+    const commit = git('rev-parse', '--short', 'HEAD').toString().trim();
+
+    const authorHit = scan();
+    assert.equal(authorHit.passed, false);
+    assert.ok(authorHit.output.includes(`commit ${commit}`), authorHit.output);
+    assert.ok(!authorHit.output.includes(key), authorHit.output);
+
+    rmSync(repo, { recursive: true, force: true });
+    repoWith({}, '', 'Call 555-0199 for details');
+    const patterns = path.join(repo, 'patterns');
+    writeFileSync(patterns, '555-01[0-9]+\n');
+    const msgCommit = git('rev-parse', '--short', 'HEAD').toString().trim();
+
+    const msgHit = scan({ PERSONAL_PATTERNS: patterns });
+    assert.equal(msgHit.passed, false);
+    assert.ok(msgHit.output.includes(`commit ${msgCommit}`), msgHit.output);
+    assert.ok(!msgHit.output.includes('555-0199'), msgHit.output);
+
+    rmSync(repo, { recursive: true, force: true });
+    repoWith({});
+    execFileSync(
+      'git',
+      ['-C', repo, '-c', 'user.name=Jane 555-0142', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'Clean'],
+    );
+    const authorPersonal = path.join(repo, 'patterns');
+    writeFileSync(authorPersonal, '555-01[0-9]+\n');
+    const metaHit = scan({ PERSONAL_PATTERNS: authorPersonal });
+    assert.equal(metaHit.passed, false);
+    assert.ok(!metaHit.output.includes('555-0142'), metaHit.output);
+  });
+
+  it('ignores an unpushed local branch in another worktree until its ref is passed, and fails closed on invalid refs', (t) => {
+    const key = 'sk_live_' + 'E5f6G7'.repeat(4);
+    repoWith({});
+    rmSync(path.join(repo, '.env'));
+    const otherWt = realpathSync(mkdtempSync(path.join(tmpdir(), 'scan-wt-')));
+    t.after(() => rmSync(otherWt, { recursive: true, force: true }));
+    git('worktree', 'add', '-q', '-b', 'other-branch', otherWt);
+    writeFileSync(path.join(otherWt, 'leak.txt'), `${key}\n`);
+    execFileSync('git', ['-C', otherWt, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'add', 'leak.txt']);
+    execFileSync('git', ['-C', otherWt, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'unpushed secret']);
+    const otherOid = execFileSync('git', ['-C', otherWt, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+
+    assert.equal(scan().passed, true);
+    assert.equal(scan({}, ['']).passed, true);
+
+    const pushed = scan({}, [otherOid]);
+    assert.equal(pushed.passed, false);
+    assert.ok(pushed.output.includes('leak.txt'), pushed.output);
+    assert.ok(!pushed.output.includes(key), pushed.output);
+
+    assert.equal(scan({}, ['no-such-ref']).passed, false);
+    assert.equal(scan({}, ['--max-count=0']).passed, false);
+  });
+
+  it('requires a word boundary before sk- so ask-/disk- identifiers pass while standalone sk- keys fail', () => {
+    const tail = 'A1b2C3d4E5'.repeat(4);
+    repoWith({ 'words.txt': `ask-${tail}\ndisk-${tail}\nmy_sk-${tail}\n` });
+    rmSync(path.join(repo, '.env'));
+    assert.equal(scan().passed, true);
+
+    writeFileSync(path.join(repo, 'real.txt'), `token=sk-${tail}\n`);
+    git('add', 'real.txt');
+    git('commit', '-qm', 'add key');
+    const hit = scan();
+    assert.equal(hit.passed, false);
+    assert.ok(hit.output.includes('real.txt'), hit.output);
+    assert.ok(!hit.output.includes(`sk-${tail}`), hit.output);
   });
 
   it('fails outside a repository', () => {

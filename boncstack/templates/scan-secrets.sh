@@ -1,15 +1,33 @@
 #!/bin/bash
-# Scans every change (a merge's resolution included) and every commit and tag message on every ref for
-# secrets and personal data, because a key or a CV line deleted later still leaks once pushed. Prints
-# paths, commits, tags and key names only, never the match itself. A scan that can't run fails.
+# Scans HEAD, remotes, tags and any passed refs (merge resolutions, commit metadata and tag names/messages included)
+# for secrets and personal data, because a key or a CV line deleted later still leaks once pushed. Prints paths,
+# commits, tags and key names only, never the match itself. A scan that can't run fails.
 set -uo pipefail
 root="$(git rev-parse --show-toplevel)" || exit 1
 cd "$root" || exit 1
-history="$(mktemp)" || exit 1
-messages="$(mktemp)" || exit 1
-patterns="$(mktemp)" || exit 1
-trap 'rm -f "$history" "$messages" "$patterns"' EXIT
-separator="$(printf '\036')"
+tmp="$(mktemp -d)" || exit 1
+trap 'trap "" HUP INT TERM; rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+chmod 700 "$tmp" || exit 1
+history="$tmp/history"
+messages="$tmp/messages"
+patterns="$tmp/patterns"
+
+rand="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')" || exit 1
+[ "${#rand}" -eq 32 ] || exit 1
+marker="__SCAN_${rand}__"
+
+refs=(HEAD --remotes --tags)
+for ref in ${1+"$@"}; do
+  [ -z "$ref" ] && continue
+  oid="$(git rev-parse --verify --quiet --end-of-options "$ref^{commit}")" || {
+    printf 'scan-secrets: invalid ref: %s\n' "$ref" >&2
+    exit 1
+  }
+  refs+=("$oid")
+done
 
 # No match is a successful scan. Invalid patterns and read errors are not.
 matches() {
@@ -23,7 +41,6 @@ matching_lines() {
     matches -E -e "$header" "$@"
     return
   fi
-  # Skip short or placeholder passwords, shell variables, loopback and example hosts.
   matches -E -e "$header" -e '://.*@' "$2" | awk -v header="$header" '
     $0 ~ header { print; next }
     {
@@ -45,9 +62,8 @@ history_paths() {
   matching_lines '^diff --(git|cc) ' "$@" "$history" | awk '/^diff --git /{sub(/.* b\//, ""); path = $0; next} /^diff --cc /{sub(/^diff --cc /, ""); path = $0; next} {print path}' | sort -u
 }
 
-# A message opens with a line of the record separator and its commit or tag, which no message line can pass for.
 message_refs() {
-  matching_lines "^$separator" "$@" "$messages" | awk -v mark="$separator" 'index($0, mark) == 1 {ref = substr($0, 2); next} {print ref}' | sort -u
+  matching_lines "^$marker" "$@" "$messages" | awk -v mark="$marker" 'index($0, mark) == 1 {ref = substr($0, length(mark) + 1); next} {print ref}' | sort -u
 }
 
 # `kind KEY pattern` for each line of each secret .env value, read as the app reads the file; the pattern
@@ -86,12 +102,12 @@ stored_values() {
   done
 }
 
-git log --all -p --cc --no-color --no-ext-diff --format= >"$history" || exit 1
-git log --all --format="%x1ecommit %h%n%B" >"$messages" || exit 1
-git for-each-ref refs/tags --format='%(if:equals=tag)%(objecttype)%(then)%1etag %(refname:short)%0a%(contents)%(end)' >>"$messages" || exit 1
+git log "${refs[@]}" -p --cc --no-color --no-ext-diff --format= >"$history" || exit 1
+git log "${refs[@]}" --format="${marker}commit %h%n%an <%ae>%n%cn <%ce>%n%B" >"$messages" || exit 1
+git for-each-ref refs/tags --format="${marker}tag %(refname:short)%0a%(refname:short)%(if:equals=tag)%(objecttype)%(then)%0a%(taggername) %(taggeremail)%0a%(contents)%(end)" >>"$messages" || exit 1
 
-keys='([sr]k_(live|test)_|whsec_)[A-Za-z0-9]{24,}|sk-[A-Za-z0-9_-]{40,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
-hits="$(history_paths -e "$keys" && message_refs -e "$keys" && history_paths urls && message_refs urls)" || exit 1
+keys='([sr]k_(live|test)_|whsec_)[A-Za-z0-9]{24,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{40,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+hits="$( (history_paths -e "$keys" && message_refs -e "$keys" && history_paths urls && message_refs urls) | sort -u )" || exit 1
 
 stored=''
 unread=''
@@ -99,7 +115,7 @@ if [ -e .env ] || [ -L .env ]; then
   stored="$(stored_values)" || unread="couldn't read .env's values: the scan needs node and a readable .env"
 fi
 
-envs="$(git log --all --name-only --format= | matches -E '(^|/)\.env(\..+)?$' | matches -vE '\.(example|sample|template)$' | sort -u)" || exit 1
+envs="$(git log "${refs[@]}" --name-only --format= | matches -E '(^|/)\.env(\..+)?$' | matches -vE '\.(example|sample|template)$' | sort -u)" || exit 1
 
 # The owner's own identifiers (email, phone, address): one extended regex per line, kept outside every repo.
 personal="${PERSONAL_PATTERNS:-$HOME/.config/personal-patterns}"
@@ -107,7 +123,7 @@ mine=''
 if [ -f "$personal" ]; then
   matches -vE '^[[:space:]]*(#|$)' "$personal" >"$patterns" || exit 1
   if [ -s "$patterns" ]; then
-    mine="$(history_paths -i -f "$patterns")" || exit 1
+    mine="$( (history_paths -i -f "$patterns" && message_refs -i -f "$patterns") | sort -u )" || exit 1
   fi
 fi
 
@@ -126,5 +142,5 @@ redact() {
   [ -n "$stored" ] && printf '.env values in history:\n%s\n' "$stored"
   [ -n "$envs" ] && printf 'env files in history:\n%s\n' "$envs"
   [ -n "$mine" ] && printf 'personal data in history:\n%s\n' "$mine"
-} | redact | sed -E "s/($keys)/[redacted]/g"
+} | redact | sed -E "s/($keys)/[redacted]/g; s~(://[^:[:space:]/@?#]*:)[^[:space:]/@?#]+(@)~\\1[redacted]\\2~g"
 exit 1
