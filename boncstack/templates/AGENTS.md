@@ -17,7 +17,9 @@ When instructions disagree, `SPEC.md` wins, then this file, then your brief, the
 - Scheduled or retried operations are idempotent.
 - Risky logic ships with a behaviour test.
 - Notes: `~/<project>-notes`. To continue earlier work, start from its newest unfinished `RESUME-*.md`, as the boncstack skill's `pausing.md` says.
-- Done means `scripts/verify.sh` prints READY and the real thing was exercised.
+- Done means the local checks pass and the real thing was exercised.
+- Full suite: local
+- Local mode requires `scripts/verify.sh` to print READY. Set the line above to `Full suite: CI` only for public repos with full verification on every PR. In CI mode run typecheck, lint, tests for changed modules and their callers, and end-to-end `--changed` locally. Keep the pre-push secrets check in both modes.
 - Priority: quality. The boncstack skill's default for this project (or efficient, or budget); a request can name another.
 - Stop a server you started by the port it listens on (`lsof -ti tcp:<port> -sTCP:LISTEN | xargs kill`; without `-sTCP:LISTEN`, lsof also lists the port's clients, such as the browser), never by name (`pkill`, `killall`): a name matches the owner's live app too.
 - Never commit secrets, local data, or personal content.
@@ -34,4 +36,4 @@ When instructions disagree, `SPEC.md` wins, then this file, then your brief, the
 ## Commands
 
 <fill in: install, dev, build, typecheck, lint, test>
-scripts/verify.sh   # the definition of done; `secrets` runs only the history scan
+scripts/verify.sh   # the full suite; `secrets` runs only the history scan

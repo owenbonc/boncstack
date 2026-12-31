@@ -29,7 +29,7 @@ flowchart TD
     A --> V
     C --> V
     B --> V
-    V[verify.sh prints READY, then deslop] --> NS{Safety-critical code?}
+    V[Local checks pass, then deslop] --> NS{Safety-critical code?}
     NS -->|no| ONE[One review of the real diff against the spec]
     NS -->|yes| BL[Blind review of comment-stripped code]
     ONE --> PR
@@ -70,7 +70,7 @@ Each agent's model follows its task, not its role. The rules name three tiers, a
 | Standard | settled work that needs judgment | Sonnet | GPT-6.2 Sol | Gemini 4 Neon (Medium) |
 | Light | work that needs none | Haiku | GPT-6 Luna | Gemini 4 Hydrogen |
 
-The model picked in the app's model picker is the orchestrator's; the table picks the subagents' from the same provider. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality** (the default), **efficient** or **budget**, named in the request or by a `Priority:` line in the project's AGENTS.md. Efficient is quality with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Budget picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, `verify.sh` READY, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
+The model picked in the app's model picker is the orchestrator's; the table picks the subagents' from the same provider. Every choice is logged with its tokens, moves up a model on one failure and down only on a record of clean parts. Each request runs **quality** (the default), **efficient** or **budget**, named in the request or by a `Priority:` line in the project's AGENTS.md. Efficient is quality with two savings: a fix round goes back to the agent that built the branch, and a queue with safety-critical code gets one combined review of its branches merged together instead of a re-review after each fix round. Budget picks cheaper models and effort, sequences builders and trims UI polish and the end-to-end runs. None of this bends the quality gates: an agreed SPEC, a passing full suite, the real thing exercised, the full review of safety-critical code, one review of everything else, and merges through the gate.
 
 ## Layout
 
@@ -102,6 +102,10 @@ promo-video/
 tests/           that the rules stay neutral and each app's hooks work (not installed)
 ```
 
+## Where verification runs
+
+Set `Full suite: CI` in AGENTS.md only for public repos whose CI runs all of `scripts/verify.sh` on every PR. Run typecheck, lint, changed modules’ and callers’ tests, and affected end-to-end tests locally. Wait for green CI on the exact head before merging. For private repos, hackathons and incomplete or missing CI, use `Full suite: local` and require local READY. Always exercise the real artifact and run the pre-push secrets check.
+
 ## Install
 
 Keep one clone and link all three skills from it into each app's skills folder, so they all run the same version:
@@ -131,3 +135,7 @@ The plugins come from the marketplaces `DietrichGebert/ponytail`, `cursor/plugin
 `promo-video` needs the `hyperframes` skill (`heygen-com/hyperframes`), `ffmpeg`, `ffprobe`, Node and `uv`. Its starter includes GSAP under [GSAP's own license](https://gsap.com/standard-license).
 
 It is written for my setup (identity, GitHub account, Notion rules in the standing rules of `SKILL.md`), so edit those before reusing it.
+
+## License
+
+Owen Yan’s work is [MIT licensed](LICENSE). [icm-architect](icm-architect/LICENSE) retains Jake Van Clief’s MIT license. The starter’s [GSAP](https://gsap.com/standard-license) and other third-party materials retain their own licenses.

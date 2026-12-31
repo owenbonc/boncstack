@@ -48,7 +48,7 @@ When instructions disagree, Owen's word in this session wins, then SPEC.md, then
 These never bend for tokens or time. Only the hackathon track has its own. Every efficiency rule below (models, reading, splitting builders, hand-overs, the retro) moves only inside them, and where its condition is unclear it takes the side the priority names (below), the quality side always on safety-critical work. **Safety-critical** means anything a SPEC non-negotiable rule guards, plus credentials and writes to the owner's systems or accounts.
 
 - SPEC agreed, and every behaviour change written into SPEC, before the code.
-- `scripts/verify.sh` prints READY.
+- Follow `phases.md` Phase 2. Only public repos with full verification on every PR delegate the suite to CI. Otherwise require local READY.
 - The real thing exercised: the running app, the built artifact on a fixture, and once for real each thing its test harness emulates.
 - The full review (blind pass, commented pass and mutation check) on safety-critical pieces, and one independent review on every other PR (Review and merge).
 - You read safety-critical diffs yourself.
@@ -66,7 +66,7 @@ Owen sets it per request by naming the mode ("budget mode", "run this in efficie
 | After a fix round on a queue's safety-critical branches (other branches get no second review) | that round's own re-review before its PR, unless its findings were mechanical | one combined review of the queue's branches merged together, with the blind pass and mutation check, before their PRs; it also catches clashes in shared files | no second review: the orchestrator reads the safety-critical diff and the fix agent's mutation reruns |
 | UI polish | impeccable `audit` and `critique`, `review-animations`, `break-ui` | as quality | impeccable `audit` |
 
-The Builders row is the one rule for who takes a fix round (Review and merge, Fixes). Safety-critical work gets the same models, review and mutation check in all three, and the retro's asymmetry holds in all three. So do end-to-end runs (`phases.md` Phase 2): sections chosen by the diff while iterating, the full suite at every gate.
+The Builders row is the one rule for who takes a fix round (Review and merge, Fixes). Safety-critical work gets the same models, review and mutation check in all three, and the retro's asymmetry holds in all three. Phase 2 defines local checks for every priority.
 
 ## Token budget
 
@@ -95,7 +95,7 @@ The Builders row is the one rule for who takes a fix round (Review and merge, Fi
 
 Every PR, an agent's into a phase branch or a day-to-day one into main:
 
-- **No safety-critical code: one review.** One fresh Standard subagent with no stake in the code makes one pass on the finished PR's real diff, against the SPEC paragraphs and acceptance criteria the PR touches. It reports behaviour that breaks or misses them first, then comments to cut (`templates/comment-sicko.md`) and code to cut (`ponytail-review`). After its fixes, a fresh `scripts/verify.sh` is enough.
+- **No safety-critical code: one review.** One fresh Standard subagent with no stake in the code makes one pass on the finished PR's real diff, against the SPEC paragraphs and acceptance criteria the PR touches. It reports behaviour that breaks or misses them first, then comments to cut (`templates/comment-sicko.md`) and code to cut (`ponytail-review`). After its fixes, fresh local checks are enough.
 - **Safety-critical code: the full review.** One fresh Strong subagent reviews in two passes and then runs the mutation check. A comment, commit message or report that says what the code does anchors a reviewer on the claim, so the first pass sees none of them:
   1. **Blind.** Run `node "$SKILL_DIR/templates/strip-comments.mjs" <base> <dir>` (a new folder; it lists the files it can't strip, which the second pass covers) in the branch's worktree and give the reviewer that comment-stripped copy of every changed file, SPEC's rules and the contracts, and nothing else: no builder report, brief, commit messages, PR body or your own conclusions. It reads the connected code it needs from the stripped copy or the repo's unchanged files, and writes its correctness and safety findings (by file and symbol, since the copy's line numbers differ) before it opens the real diff.
   2. **Commented.** Comment Sicko (`templates/comment-sicko.md`, the diff, and the project's extra keeps below) and `ponytail-review` on the real diff, checking every comment's claim against what pass 1 found, then pass 1's findings mapped to real file:line.
@@ -103,9 +103,9 @@ Every PR, an agent's into a phase branch or a day-to-day one into main:
 - **Tag each finding** with the pass that found it first: blind, commented or mutation. Findings from your own end-to-end runs and real-thing checks are tagged end-to-end and real thing. The agent log counts them by tag.
 - **Check every finding before it is fixed** (`receiving-review.md`): read it when you triage a review, and name it in every fix agent's brief.
 - **Judge each Comment Sicko finding yourself.** A comment that admits a workaround gets its root cause fixed, or its constraint encoded as a type, test or lint. Keep SPEC section references (`SPEC §5.5`), safety-rule anchors and ponytail's `shortcut:` comments.
-- **Fixes** on an agent's PR go back to its builder in a message when Priority's Builders row allows; otherwise brief a fresh fix agent on top of `common.md`, its model chosen by the rules in Token budget: Strong when any finding it fixes is safety-critical or a fix round on the same piece already left gaps, Standard when every finding is mechanical (comment deletions, lint, renames, moves). A round with both splits only if the files are disjoint; otherwise it runs on Strong. A fix round on safety-critical code whose findings span more than one module is split at a contract before it starts (as builders are, Token budget), so each half reaches verify and the end-to-end suite inside its context; a round that stops before verify isn't done. On your own change, fix them yourself.
+- **Fixes** on an agent's PR go back to its builder in a message when Priority's Builders row allows; otherwise brief a fresh fix agent on top of `common.md`, its model chosen by the rules in Token budget: Strong when any finding it fixes is safety-critical or a fix round on the same piece already left gaps, Standard when every finding is mechanical (comment deletions, lint, renames, moves). A round with both splits only if the files are disjoint; otherwise it runs on Strong. A fix round on safety-critical code whose findings span more than one module is split at a contract before it starts (as builders are, Token budget), so each half reaches its local checks inside its context; a round that stops before them isn't done. On your own change, fix them yourself.
 - **The PR body's `## Review` section** fills one line each: `- deslop:` (from the builder's report or your own pass), `- no-comments:` and `- ponytail-review:` (from the review; on safety-critical code the ponytail-review line also names the blind pass's findings and the mutation check's result).
-- **Merge** only after CI is green, the review's findings are settled, and Owen has given his go-ahead to merge, using `node scripts/merge-gate.mjs <pr> <owner/repo>`, never `gh pr merge`. A red check stops the merge. Pushing branches and opening PRs on Owen's repos need no go-ahead first; stop each PR at green CI with its `## Review` lines filled and ask Owen before merging. This is the one merge rule: `phases.md` Phase 6 adds what a phase needs before it merges into main, and in sleep mode PRs wait at green for him.
+- **Merge** only after CI is green, the review's findings are settled, and Owen has given his go-ahead to merge, using `node scripts/merge-gate.mjs <pr> <owner/repo>`, never `gh pr merge`. Fill `## Review` and ask Owen at green. This is the one merge rule: `phases.md` Phase 6 adds what a phase needs before it merges into main, and in sleep mode PRs wait at green for him.
 
 ## Day-to-day work
 
@@ -118,7 +118,7 @@ After the first phase, most work is a stream of single-theme changes. Each gets 
 3. Update SPEC.md first when behaviour changes.
 4. Settle visual changes before code: show two or three options side by side (a page, a scratch route or screenshots), let Owen pick, then build the pick, linking the option he picked in every brief that builds it and checking the result against it rather than against a description of it. The PR body carries before and after screenshots; in a private repo, push them to an orphan `pr-shots/<branch>` branch (`git hash-object -w`, `mktree`, `commit-tree`, so no checkout moves) and embed them by that commit's SHA.
 5. Test the risky logic, then exercise the real thing.
-6. Once `scripts/verify.sh` prints READY, follow `templates/deslop.md` on your diff against main, then run the review (Review and merge). Fix what holds up and fill the PR's `## Review` lines.
+6. Once the local checks pass, follow `templates/deslop.md` on your diff against main, then run the review (Review and merge). Fix what holds up and fill the PR's `## Review` lines.
 7. Open the PR, watch its CI, then ask Owen before merging (Review and merge).
 
 ### Bug track
