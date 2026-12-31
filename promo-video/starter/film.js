@@ -35,9 +35,9 @@ document.fonts.ready.then(() => {
     tl.fromTo(cur, { y: cy0 }, { y: y - 8, duration: dur, ease: 'power2.inOut', immediateRender: false }, t);
     cx0 = x - 12; cy0 = y - 8;
   };
-  const press = (t, hold = 0.09, ring = true) => {
-    tl.to(cur, { scale: 0.8, duration: 0.07, ease: 'power2.out' }, t - 0.07); tl.to(cur, { scale: 1, duration: 0.3, ease: 'expo.out' }, t + hold);
-    if (ring) tl.set('#ring', { x: cx0 + 12, y: cy0 + 8 }, t).fromTo('#ring', { scale: 0.25, opacity: 0.9 }, { scale: 1, opacity: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, t);
+  const press = (t) => {
+    tl.to(cur, { scale: 0.8, duration: 0.07, ease: 'power2.out' }, t - 0.07); tl.to(cur, { scale: 1, duration: 0.3, ease: 'expo.out' }, t + 0.09);
+    tl.set('#ring', { x: cx0 + 12, y: cy0 + 8 }, t).fromTo('#ring', { scale: 0.25, opacity: 0.9 }, { scale: 1, opacity: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, t);
   };
   const tap = (el, t) => { press(t); tl.fromTo(el, { scale: 1, filter: 'brightness(1)' }, { scale: 0.92, filter: 'brightness(0.92)', duration: 0.08, immediateRender: false }, t - 0.08).to(el, { scale: 1, filter: 'brightness(1)', duration: 0.22 }, t + 0.06); };
 
@@ -66,7 +66,7 @@ document.fonts.ready.then(() => {
 
   /* ---------- from page to page ----------
      The camera slides to the button that leads on, it is pressed, and the next page loads in the same window. */
-  const onButton = (el, c) => toScreen(c, el.offsetLeft + el.offsetWidth * 0.6, el.offsetTop + el.offsetHeight * 0.6);
+  const onButton = (el, c) => { let x = el.offsetWidth * 0.6, y = el.offsetHeight * 0.6; for (let e = el; !e.matches('.win'); e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return toScreen(c, x, y); };
   const load = (from, to, t, parts) => {
     cams[to] = cams[from]; gsap.set(to, { ...place(cams[to]), opacity: 0 });
     tl.set(from, { opacity: 0 }, t).set(to, { opacity: 1 }, t);

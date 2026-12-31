@@ -34,7 +34,7 @@ What Owen says decides what you do:
 2. **Settle the choices.** First the selling point, the opening and the order of the story; then every on-screen line word for word, with the comparison and the ending; then the music. Done when Owen has said yes to every line and the order.
 3. **Storyboard.** For an ad, write what was agreed into `STORYBOARD.md` beside the film, one row per scene: time, picture, words. It needs no second yes. For a walkthrough, make a page with a picture per scene and wait for Owen's approval.
 4. **Cut the music, then build to it.** Scenes change on its beats. Look at stills of every scene you touch before rendering.
-5. **Render and check** with `scripts/render.sh`. Done when it exits without a FAIL and you have looked at the whole contact sheet.
+5. **Render and check** with `scripts/render.sh`, giving it the mix too once there is sound. Done when it exits without a FAIL and you have looked at the whole contact sheet.
 6. **Send the video file** in the chat, or open it if the app can't. Say what changed and at what time in the finished video, what got shorter to make room, and that you can't hear the sound. Nothing is committed, published or posted without Owen's yes.
 
 ## Feedback
@@ -43,7 +43,7 @@ What Owen says decides what you do:
 - A change that takes time has to give it back somewhere. Say which scenes paid.
 - When a change alters size or position, rebalance what sits next to it (logo, tagline, button).
 - Update `STORYBOARD.md` with every change. It describes the current cut only.
-- When Owen reveals a taste that would hold for another product, add it to [style.md](style.md) in the same turn, replacing whatever it overrules. Choices about one product stay with that product.
+- When Owen reveals a taste that would hold for another product, open a pull request to boncstack in the same turn that adds it to [style.md](style.md), replacing whatever it overrules. Choices about one product stay with that product.
 
 ## Before it is posted
 

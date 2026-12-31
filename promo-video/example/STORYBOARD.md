@@ -42,6 +42,6 @@ Sound: the recording plays from start to finish with one edit: four bars come ro
 
 The script on screen is an excerpt of the `analysis.py` the engine exports for this model, and its output is from running it. Lines are wrapped to the pane, and the import list, comments and the first two output lines are cut.
 
-Rebuild: `./mix.sh` makes the sound, then `hyperframes render --fps 60 --quality delivery -o ceteris-promo.mp4` makes the film.
+Rebuild: `./mix.sh` makes the sound, then the skill's `scripts/render.sh ceteris-promo.mp4 assets/audio/ceteris-mix.wav` makes and checks the film.
 
 Music: "Jazz - Jazz Music" by lNPLUSMUSIC, https://pixabay.com/music/traditional-jazz-jazz-jazz-music-649034/, Pixabay Content License, downloaded 2026-12-30. It is registered with YouTube Content ID. The license does not allow sharing the track on its own, so keep `assets/audio/jazz.mp3` out of a public repo. Effects in `assets/audio/sfx/` are also from Pixabay.

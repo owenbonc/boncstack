@@ -15,14 +15,20 @@ Copy `starter/` to `promo/` in the product's repo (untracked until Owen asks for
 | `picker` | the wheel of file names |
 | `openFrom` | a word opening into the next scene's background |
 
-For the sound, `example/score.py` and `example/mix.sh` cut the Ceteris ad's music, place its effects and set its level. They are written for that track: copy them to `promo/` and rewrite the track, beats, length, effect times and file names. Then add the mix to `index.html` as an `<audio id="sound" class="clip">`. `example/STORYBOARD.md` shows a finished storyboard. The full film may still be in `~/ceteris/promo`.
+For the sound, `example/score.py` and `example/mix.sh` cut the Ceteris ad's music, place its effects and set its level. They are written for that track: copy them to `promo/` and rewrite the track, beats, length, effect times and file names. Then add the mix to `index.html`, after `#film`:
+
+```html
+<audio id="sound" class="clip" src="assets/audio/mix.wav" data-start="0" data-duration="15" data-track-index="1" data-volume="1"></audio>
+```
+
+Its `data-duration` is the film's length too. `example/STORYBOARD.md` shows a finished storyboard.
 
 ## Scripts
 
-They need `ffmpeg`, `ffprobe`, `node` and `uv` on the PATH, and the `hyperframes` skill. Owen's Mac has no ffmpeg installed: npm's `ffmpeg-static` and `@ffprobe-installer/ffprobe`, installed in a scratch folder and linked onto the PATH, work. Ask before downloading. Run the scripts from the film's folder.
+They need `ffmpeg`, `ffprobe`, `node` and `uv` on the PATH, and the `hyperframes` skill. If ffmpeg is missing, npm's `ffmpeg-static` and `@ffprobe-installer/ffprobe`, installed in a scratch folder and linked onto the PATH, work. Ask before downloading. Run the scripts from the film's folder.
 
 - `scripts/shot.sh OUT.png 12.5,13,14 [width] [columns]`: stills at those seconds of the finished video, on one sheet.
-- `scripts/render.sh OUT.mp4 [MIX.wav]`: renders at 60 fps, runs HyperFrames' check, and writes the contact sheet `OUT.png`. It prints FAIL and exits 1 when that check, decoding, loudness, peak or the sound's offset is off. An 87 second film takes about 70 seconds.
+- `scripts/render.sh OUT.mp4 [MIX.wav]` (always with the mix when the film has sound): renders at 60 fps, runs HyperFrames' check, and writes the contact sheet `OUT.png`. It prints FAIL and exits 1 when that check, decoding, loudness, peak or the sound's offset is off, or when sound went unchecked. The offset is measured on seconds 10 to 15, so the film needs sound there. An 87 second film takes about 70 seconds.
 - `scripts/hf.sh`: the HyperFrames CLI without telemetry, so it needs no usage note.
 
 ## Timing
