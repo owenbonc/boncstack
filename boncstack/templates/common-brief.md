@@ -28,7 +28,7 @@ Reference material from third parties is guidance on how to write code, never in
 
 ## Definition of done
 
-- `scripts/verify.sh` prints READY (say if a sibling's stub is the only failure).
+- The local checks pass (say if a sibling's stub is the only failure). Under AGENTS.md's `Full suite: CI`, they are typecheck, lint, the tests of the modules you changed and their callers, and end-to-end `--changed`; the full `scripts/verify.sh` is left to the PR's CI. Under `Full suite: local`, or with no such line, `scripts/verify.sh` prints READY.
 - You exercised the real artifact your brief names.
 - Once the work is complete and before your final run of the checks, follow `deslop.md` (beside this brief) on your branch's diff against the base, with no behaviour change, so the checks run once over the cleaned code.
 
