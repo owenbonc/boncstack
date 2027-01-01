@@ -38,6 +38,12 @@ They need `ffmpeg`, `ffprobe`, `node` and `uv` on the PATH, and the `hyperframes
 - Music stretches or shrinks without an audible join only where the recording repeats itself. Compare bars to find the repeat, then cut in whole multiples of it. If the film needs other lengths, move time between scenes.
 - After cutting the music, confirm each hit sits where the picture expects it: correlate a quarter second of the mix around it with the same moment of the source recording. Within 10 ms is good.
 
+## Check a targeted edit
+
+- For sound alone, mix against the approved export and copy its video stream with `-c:v copy`. For picture alone, copy the approved audio with `-c:a copy`. Use the latest approved cut as the source.
+- For a copied stream, compare packet hashes and timing with the corresponding source interval. Check duration, decode the export and inspect both sides of every join. Check sync against an audible cue inside the actual clip, even for previews shorter than 15 seconds. For a card transition, step through the frames and check that the caption stays readable and the camera move stays hidden.
+- When playback is available, listen through the export with the picture. Check the first beat, the balance of effects against the band, the main reveal and the last note. If you can’t listen, report that limit.
+
 ## Traps
 
 - If `film.js` throws, stills come out blank or stuck on the first frame. Run `node --check film.js` first; a name declared twice is the usual cause.
