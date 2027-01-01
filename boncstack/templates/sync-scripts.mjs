@@ -12,7 +12,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileS
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-const SHARED = ['compact-hooks.mjs', 'guard-main-checkout.mjs', 'merge-gate.mjs', 'scan-secrets.sh'];
+const SHARED = ['compact-hooks.mjs', 'guard-main-checkout.mjs', 'merge-gate.mjs', 'scan-secrets.sh', 'test-queue.py'];
 
 const [flag, ...named] = process.argv.slice(2);
 if ((flag !== undefined && flag !== '--write') || named.some((name) => !SHARED.includes(name))) {

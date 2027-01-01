@@ -2,10 +2,21 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+holder_pid=''
+verify_pid=''
+cleanup() {
+  [ -n "$holder_pid" ] && kill "$holder_pid" 2>/dev/null || true
+  [ -n "$verify_pid" ] && kill "$verify_pid" 2>/dev/null || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 cd "$tmp"
 reject() {
   if "$@" >"$tmp/rejected" 2>&1; then echo "Unexpected success: $1"; exit 1; fi
+}
+no_match() {
+  test -f "$2"
+  if grep -q "$1" "$2"; then echo "Unexpected match: $1"; exit 1; fi
 }
 reject bash "$here/verify.sh" secrets
 git init -q repo
@@ -23,110 +34,67 @@ node "$here/strip-comments.mjs" HEAD~1 ../review
 test "$(cat ../review/style.css)" = 'body{}'
 test ! -e ../review/link.css
 reject node "$here/strip-comments.mjs" HEAD~1 ../review
-# verify.sh is only as good as the scan it calls: a failed scan is NOT READY, a missing one too.
+# verify.sh is only as good as the scan it calls: a failed scan or bad lock is NOT READY, and a bad lock never skips secrets.
 mkdir scripts
-cp "$here/verify.sh" "$here/scan-secrets.sh" scripts/
+cp "$here/verify.sh" "$here/scan-secrets.sh" "$here/test-queue.py" scripts/
 export PERSONAL_PATTERNS="$tmp/patterns"
 scripts/verify.sh secrets
 mkdir ../bin
 cat > ../bin/pnpm <<'SH'
 #!/bin/bash
-[ "$1" = test ] || exit 0
-[ "$(cat "$VERIFY_LOCK/pid")" = "$PPID" ] || exit 1
-if [ -f ../terminate ]; then kill -TERM "$PPID"; fi
-SH
-chmod +x ../bin/pnpm
-shasum -a 256 scripts/scan-secrets.sh > scripts/shared.sha256
-(
-  export PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/verify.lock"
-  export HOLDER=$$ POLLS="$tmp/polls"
-  cat > ../bin/sleep <<'SH'
-#!/bin/bash
-echo poll >> "$POLLS"
-case $(wc -l < "$POLLS" | tr -d ' ') in
-  1) mv "$VERIFY_LOCK" "$VERIFY_LOCK.old" && mkdir "$VERIFY_LOCK" ;;
-  2) echo "$HOLDER" > "$VERIFY_LOCK/pid" ;;
-  3) test "$(cat "$VERIFY_LOCK/pid")" = "$HOLDER" ;;
-  *) rm -f "$VERIFY_LOCK/pid" && rmdir "$VERIFY_LOCK" ;;
-esac
-SH
-  chmod +x ../bin/sleep
-  mkdir "$VERIFY_LOCK"
-  VERIFY_LOCK=../verify.lock scripts/verify.sh > ../wait-log 2>&1 &
-  waiter=$!
-  wait "$waiter"
-  rmdir "$VERIFY_LOCK.old"
-  test -z "$(find "$tmp" -name 'verify.lock.*')"
-  test ! -e "$VERIFY_LOCK"
-  mkdir "$VERIFY_LOCK"
-  echo "$waiter" > "$VERIFY_LOCK/pid"
-  scripts/verify.sh
-  test ! -e "$VERIFY_LOCK"
-  test "$(wc -l < ../polls)" -eq 4
-  mkdir "$VERIFY_LOCK"
-  touch "$VERIFY_LOCK/pid"
-  scripts/verify.sh
-  test ! -e "$VERIFY_LOCK"
-  test "$(wc -l < ../polls)" -eq 4
-  test "$(grep -Fc 'verify.lock' ../wait-log)" = 1
-  grep -Fq "Waiting for PID $HOLDER to release $(git rev-parse --show-toplevel)/../verify.lock" ../wait-log
-  cat > ../bin/cat <<'SH'
-#!/bin/bash
-/bin/cat "$@"
-if [ -e "$VERIFY_LOCK/swap" ]; then
-  case $(/bin/cat "$VERIFY_LOCK/swap") in
-    before) ;;
-    after) [ . -ef "$VERIFY_LOCK" ] || exit 0 ;;
-  esac
-  mv "$VERIFY_LOCK" "$VERIFY_LOCK.old" && mkdir "$VERIFY_LOCK"
-  echo "$HOLDER" > "$VERIFY_LOCK/pid"
+if [ "$1" = exec ]; then
+  shift
+  exec "$@"
 fi
+if [ "$1" = lint ]; then
+  echo stale-lint-output
+fi
+exit 0
 SH
-  chmod +x ../bin/cat
-  for swap in before after; do
-    mkdir "$VERIFY_LOCK"
-    echo "$waiter" > "$VERIFY_LOCK/pid"
-    echo "$swap" > "$VERIFY_LOCK/swap"
-    scripts/verify.sh > ../swap-log 2>&1
-    grep -Fq "Waiting for PID $HOLDER" ../swap-log
-    rm -f "$VERIFY_LOCK.old/pid" "$VERIFY_LOCK.old/swap"
-    rmdir "$VERIFY_LOCK.old"
-  done
-  rm ../bin/cat
-  touch ../terminate
-  reject scripts/verify.sh
-  test ! -e "$VERIFY_LOCK"
-  rm ../terminate
-  touch "$VERIFY_LOCK"
-  reject scripts/verify.sh
-  grep -q "Cannot acquire" ../rejected
-  rm "$VERIFY_LOCK"
-  mkdir ../target
-  ln -s "$tmp/target" "$VERIFY_LOCK"
-  reject scripts/verify.sh
-  grep -q "Cannot acquire" ../rejected
-  rm "$VERIFY_LOCK"
-  chmod 500 ../target
-  VERIFY_LOCK="$tmp/target" reject scripts/verify.sh
-  grep -q "Cannot acquire" ../rejected
-  chmod 700 ../target
-  cat > ../bin/mkdir <<'SH'
+cat > ../bin/vitest <<'SH'
 #!/bin/bash
-if [ ! -f ../released ]; then touch ../released; exit 1; fi
-exec /bin/mkdir "$@"
+[ "$1" = run ] || exit 1
+echo ran > ../vitest-ran
 SH
-  chmod +x ../bin/mkdir
-  scripts/verify.sh
-  test ! -e "$VERIFY_LOCK"
-  cat > ../bin/ln <<'SH'
-#!/bin/bash
-echo "$HOLDER" > "$VERIFY_LOCK/pid"
-exec /bin/ln "$@"
-SH
-  chmod +x ../bin/ln
-  reject scripts/verify.sh
-  test "$(cat "$VERIFY_LOCK/pid")" = "$HOLDER"
-)
+chmod +x ../bin/pnpm ../bin/vitest
+shasum -a 256 scripts/scan-secrets.sh scripts/test-queue.py > scripts/shared.sha256
+PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/verify.lock" scripts/verify.sh
+test "$(cat ../vitest-ran)" = ran
+cp -p scripts/test-queue.py "$tmp/test-queue.py.bak"
+printf '\n# tampered\n' >> scripts/test-queue.py
+reject env PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/verify.lock" scripts/verify.sh
+grep -q '^shared     FAIL$' "$tmp/rejected"
+mv "$tmp/test-queue.py.bak" scripts/test-queue.py
+scripts/test-queue.py --lock "$tmp/wait.lock" sh -c 'echo held > "$1"; i=0; while [ ! -f "$2" ] && [ "$i" -lt 100 ]; do i=$((i+1)); sleep 0.05; done' _ "$tmp/held" "$tmp/release" &
+holder_pid=$!
+for _ in $(seq 1 100); do [ -f "$tmp/held" ] && break; sleep 0.05; done
+test -f "$tmp/held"
+PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/wait.lock" scripts/verify.sh >"$tmp/wait.out" 2>"$tmp/wait.err" &
+verify_pid=$!
+for _ in $(seq 1 60); do grep -q "^test: waiting for $tmp/wait.lock\$" "$tmp/wait.err" && break; sleep 0.05; done
+grep -q "^test: waiting for $tmp/wait.lock\$" "$tmp/wait.err"
+touch "$tmp/release"
+wait "$verify_pid"
+wait "$holder_pid"
+holder_pid=''
+verify_pid=''
+grep -q '^READY$' "$tmp/wait.out"
+no_match 'waiting for' "$tmp/wait.out"
+ln -s "$tmp/verify.lock" "$tmp/bad.lock"
+reject env PATH="$tmp/bin:$PATH" VERIFY_LOCK="$tmp/bad.lock" scripts/verify.sh
+grep -q '^test       FAIL$' "$tmp/rejected"
+grep -q '^build      ok$' "$tmp/rejected"
+grep -q '^secrets    ok$' "$tmp/rejected"
+no_match 'stale-lint-output' "$tmp/rejected"
+# verify.sh secrets forwards extra refs so pre-push can scan pushed OIDs that aren't HEAD.
+git checkout -qb other
+printf '%s%s\n' 'sk_live_' 'A1b2C3A1b2C3A1b2C3A1b2C3' > leak.txt
+git add leak.txt
+git commit -qm 'other branch secret'
+other_oid="$(git rev-parse HEAD)"
+git checkout -q -
+scripts/verify.sh secrets
+reject scripts/verify.sh secrets "$other_oid"
 echo '[' > "$PERSONAL_PATTERNS"
 reject scripts/verify.sh secrets
 rm "$PERSONAL_PATTERNS" scripts/scan-secrets.sh

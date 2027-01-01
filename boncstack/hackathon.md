@@ -45,7 +45,13 @@ Run a second round only for answers that opened new forks. Then write SPEC.md fr
 
 - **`main` always demos.** Agents work on worktree branches and you merge locally: no PRs, and no CI unless the event asks for it.
 - Set the commit identity per the standing rules. Commit early and often: the history is your backup, and judges may check that the work happened during the event. Owen gives the go-ahead before the first push and before the repo goes public.
-- Copy the shared scripts into the repo with `sync-scripts.mjs --write`, and `templates/verify.sh` into `scripts/`, adapting its commands to the stack. It runs typecheck, lint, test and build, scans every commit for keys and Owen's personal data, and prints READY or NOT READY. Add `.githooks/pre-push` containing `exec scripts/verify.sh secrets`, make both files executable (git silently skips a hook that isn't), and run `git config core.hooksPath .githooks`: the repo goes public, and a key deleted in a later commit still leaks.
+- Copy the shared scripts into the repo with `sync-scripts.mjs --write`, and `templates/verify.sh` into `scripts/`, adapting its commands to the stack. It runs typecheck, lint, test and build, scans every commit for keys and Owen's personal data, and prints READY or NOT READY. Add `.githooks/pre-push` forwarding non-zero pushed OIDs to `verify.sh secrets` (so pushing a branch other than `HEAD` is still scanned), make both files executable (git silently skips a hook that isn't), and run `git config core.hooksPath .githooks`: the repo goes public, and a key deleted in a later commit still leaks:
+  ```bash
+  #!/bin/bash
+  oids=()
+  while read -r _ oid _; do [[ "$oid" =~ [^0] ]] && oids+=("$oid"); done
+  exec scripts/verify.sh secrets ${oids[@]+"${oids[@]}"}
+  ```
 - Copy `templates/agent-setup.sh` into `scripts/`. It fetches `origin` first, so create the remote before the first fan-out.
 - Gitignore `.env`, local data and `.claude/worktrees/`. Any key the deployed demo uses stays server-side, with a hard spend limit set at the provider: a public URL gets hammered.
 

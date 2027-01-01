@@ -15,10 +15,12 @@ import { fileURLToPath } from 'node:url';
 // Words that run the command after them, options and their values included.
 const WRAPPER = /^(?:(?:then|do|else|elif|if|while|until|!|\{|\w+=\S*|export|local)\s+|(?:sudo|command|env|nohup|exec|xargs|time|timeout|nice|caffeinate)\s+(?:-[ugCskI]\s+\S+\s+|(?:-\S+|\d\S*)\s+)*)/;
 const REMOVES = /^(?:rm|mv|find\s.*\s-(?:delete|exec|execdir))(?=\s|$)/;
+const GIT_WRITE =
+  /^git((?:\s+(?:-[Cc]|--work-tree|--git-dir)\s+\S+|\s+-(?!(?:[Cc]|-work-tree|-git-dir)\s)\S+)*)\s+(?:add|am|apply|bisect|checkout|cherry-pick|clean|commit|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash(?!\s+(?:list|show))|switch)(?=\s|$)/;
 const WRITES = [
   /^(?:rmdir|unlink|cp|ln|touch|mkdir|tee|truncate|chmod|chown|install|rsync|ditto|patch|apply_patch|dd|gh\s+pr\s+checkout)(?=\s|$)/,
   /^(?:g?sed|perl|ruby)\s(?:.*\s)?-(?![MmIe])(?:\w*i|-in-place)/,
-  /^git(?:\s+(?:-[Cc]|--work-tree|--git-dir)\s+\S+|\s+-(?!(?:[Cc]|-work-tree|-git-dir)\s)\S+)*\s+(?:add|am|apply|bisect|checkout|cherry-pick|clean|commit|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash(?!\s+(?:list|show))|switch)(?=\s|$)/,
+  GIT_WRITE,
 ];
 
 let antigravity = false;
@@ -63,19 +65,38 @@ const inMain = (target, main) =>
   path.basename(target) !== '.resume-note' &&
   (ownedByMain(path.join(real(path.dirname(target)), path.basename(target)), main) || ownedByMain(real(target), main));
 
+const SPACE = '\x1f';
+
 /** The command with nothing left to misread: no comments, no heredoc a shell doesn't read, no spaces inside quotes. */
-function plain(command) {
-  return command
-    .replace(/^(.*)<<-?\s*(['"]?)([\w.-]+)\2(.*)\n([\s\S]*?)\n\t*\3(?=\n|$)/gm, (all, before, quote, tag, after, body) =>
-      /\b(?:ba|z|da)?sh\b[^|]*$/.test(before) ? `${before}${after}\n${body}` : `${before}${after}`,
-    )
-    .replace(/\\\n|(?<![^\s;])#[^\n]*|((?:\s-\w*c|\beval|\btrap)\s+)?(?:(?<!\w)'([^']*)'|"((?:\\.|[^"\\])*)")/g, (all, script, single, double) => {
+function plain(command, depth = 0) {
+  const step = (
+    depth === 0
+      ? command.replace(/^(.*)<<-?\s*(['"]?)([\w.-]+)\2(.*)\n([\s\S]*?)\n\t*\3(?=\n|$)/gm, (all, before, quote, tag, after, body) =>
+          /\b(?:ba|z|da)?sh\b[^|]*$/.test(before) ? `${before}${after}\n${body}` : `${before}${after}`,
+        )
+      : command
+  ).replace(
+    /\\\n|(?<![^\s;])#[^\n]*|\\ |\\'|((?:\s-\w*c|\beval|\btrap)\s+)?(?:'([^']*)'|"((?:\\.|[^"\\])*)")/g,
+    (all, script, single, double) => {
+      if (all === '\\ ') return SPACE;
+      if (all === "\\'") return "'";
       const text = single ?? double;
       if (text === undefined) return ' ';
-      return script || (double && /\$\(|`/.test(text)) ? `${script ?? ''};${text};` : text.replace(/[\s;&|<>()]/g, '_');
-    })
-    // Streams and /dev/null are no files.
-    .replace(/\d*>&(?:\d|-)|(?:\d|&)?>>?\s*\/dev\/\w+/g, ' ');
+      if (script) {
+        const inner = double !== undefined ? text.replace(/\\(["$`\\])/g, '$1') : text;
+        return `${script};${depth < 4 ? plain(inner, depth + 1) : inner};`;
+      }
+      if (double !== undefined && /\$\(|`/.test(text)) {
+        const cut = text.search(/\$\(|`/);
+        const prefix = text.slice(0, cut).replaceAll(' ', SPACE).replace(/[\s;&|<>()]/g, '_');
+        const rest = text.slice(cut);
+        return `${prefix ? `${prefix};` : ''}${depth < 4 ? plain(rest, depth + 1) : rest}`;
+      }
+      return text.replaceAll(' ', SPACE).replace(/[\s;&|<>()]/g, '_');
+    },
+  );
+  // Streams and /dev/null are no files.
+  return depth === 0 ? step.replace(/\d*>&(?:\d|-)|(?:\d|&)?>>?\s*\/dev\/\w+/g, ' ') : step;
 }
 
 /** The paths a shell command would change, as far as its text shows, taken in order from the folder each part stands in. */
@@ -87,15 +108,17 @@ function shellTargets(command, cwd, main) {
   let dir = cwd;
   let last = cwd;
   let piped = [];
-  const at = (word) =>
+  const resolve = (base, word) =>
     path.resolve(
-      dir,
+      base,
       word
         .replace(/^~(?=\/|$)/, homedir())
         .replace(/\$\{?(\w+)\}?/g, (all, name) => vars.get(name) ?? process.env[name] ?? all)
+        .replaceAll(SPACE, ' ')
         // From here on only the shell knows the name: the folder before it counts.
         .replace(/[^/]*[$*?[][\s\S]*$/, '') || '.',
     );
+  const at = (word) => resolve(dir, word);
   for (const [, part, end] of plain(command).matchAll(/([^\n;&|()`]*)(\|\||[\n;&|()`]|$)/g)) {
     let text = part.trim();
     for (const [, file] of text.matchAll(/>\|?\s*([^\s<>]+)/g)) targets.push(at(file));
@@ -107,13 +130,23 @@ function shellTargets(command, cwd, main) {
     const [name] = text.split(/\s/);
     names.add(name.toLowerCase());
     const paths = words.filter((word) => /[/.~$*]/.test(word) && !word.startsWith('-')).map(at);
+    const remove = REMOVES.test(text);
     if (name === 'cd' || name === 'pushd') [last, dir] = [dir, words[0] === '-' || words[0] === '$OLDPWD' ? last : at(words[0] ?? '~')];
     else if (name === 'popd') [last, dir] = [dir, last];
-    else if (REMOVES.test(text) || WRITES.some((pattern) => pattern.test(text))) {
-      const elsewhere = name === 'git' && /^git\s(?:.*\s)??(?:-C|--work-tree)[\s=]+(\S+)/.exec(text)?.[1];
-      const touched = [elsewhere ? at(elsewhere) : dir, ...paths, ...(fed ? piped : [])];
+    else if (remove || WRITES.some((pattern) => pattern.test(text))) {
+      const gitDirs = [];
+      if (name === 'git') {
+        let gitDir = dir;
+        for (const [, flag, arg] of (GIT_WRITE.exec(text)?.[1] ?? '').matchAll(/\s+(?:(-C)\s*|--work-tree[\s=]+)(\S+)/g)) {
+          const target = resolve(gitDir, arg);
+          if (flag) gitDir = target;
+          gitDirs.push(target);
+        }
+      }
+      const candidates = remove ? words.filter((word) => !word.startsWith('-')).map(at) : paths;
+      const touched = [...(gitDirs.length > 0 ? gitDirs : [dir]), ...candidates, ...(fed ? piped : [])];
       // Removing or moving a folder takes the main checkout along when it is somewhere inside.
-      const takes = REMOVES.test(text) && touched.slice(1).some((target) => `${main}/`.startsWith(`${real(target)}/`));
+      const takes = remove && touched.slice(1).some((target) => `${main}/`.startsWith(`${real(target)}/`));
       targets.push(...touched, ...(takes ? [main] : []));
     }
     piped = end === '|' ? [...piped, ...paths] : text === '' && end === '\n' ? piped : [];
