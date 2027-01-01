@@ -352,6 +352,14 @@ describe('an apply across every case', () => {
     for (const command of commands) assert.doesNotMatch(command, /--force| worktree prune| branch | update-ref | gc | reset | clean /);
   });
 
+  it('reads branch reflogs at most once per run', () => {
+    const branchReflogs = gitLog
+      .trim()
+      .split('\n')
+      .filter((command) => command.includes('log -g') && command.includes('--branches'));
+    assert.equal(branchReflogs.length, 1);
+  });
+
   it('keeps every branch', () => {
     assert.equal(git(repo.main, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads'), branchesBefore);
   });
@@ -372,7 +380,7 @@ describe('an apply across every case', () => {
 
 describe('ignored files', () => {
   const folders = ['node_modules', '.next', 'dist', 'build', 'out', '.turbo', '.cache', '.vite', 'coverage', 'test-results', 'playwright-report', '__pycache__'];
-  const files = ['app.tsbuildinfo', '.DS_Store', 'hook.cache.json', 'next-env.d.ts'];
+  const files = ['app.tsbuildinfo', '.DS_Store', 'hook.cache.json', 'next-env.d.ts', '.resume-note'];
   let repo;
   let dry;
   let result;
@@ -410,7 +418,11 @@ describe('ignored files', () => {
     git(repo.root, 'clone', '-q', repo.origin, path.join(wt.regenClone, 'build/deep/tool'));
     commit(path.join(wt.regenClone, 'build/deep/tool'));
     wt.movedIn = addWorktree(repo, 'moved-in');
+    write(wt.movedIn, 'pkg/node_modules/.pnpm/pkg@1.0.0/node_modules/pkg/index.js');
     write(wt.movedIn, 'pkg/node_modules/inner/.git', 'gitdir: /a/worktree/moved/here\n');
+    wt.pnpm = addWorktree(repo, 'pnpm');
+    write(wt.pnpm, 'node_modules/.pnpm/pkg@1.0.0/node_modules/pkg/index.js');
+    write(wt.pnpm, 'node_modules/.pnpm/pkg@1.0.0/node_modules/pkg/.git/HEAD', 'ref: refs/heads/main\n');
     wt.linkedRepo = addWorktree(repo, 'linked-repo');
     write(wt.linkedRepo, 'node_modules/pkg/index.js');
     symlinkSync(repo.main, path.join(wt.linkedRepo, 'node_modules/linked'));
@@ -462,6 +474,11 @@ describe('ignored files', () => {
     assert.ok(lineFor(dry, 'would remove', wt.linkedRepo), dry.stdout);
     assertRemoved(result, wt.linkedRepo);
     assertFile(path.join(repo.main, 'tracked.txt'), 'tracked\n');
+  });
+
+  it('prunes .pnpm when scanning regenerable folders for nested repositories', () => {
+    assert.ok(lineFor(dry, 'would remove', wt.pnpm), dry.stdout);
+    assertRemoved(result, wt.pnpm);
   });
 
   it('prints the ignored entries that go with a worktree, on one line, in both modes', () => {
@@ -899,6 +916,31 @@ describe('the process check', () => {
     assertRemoved(result, wt);
     assertStayed(result, `${wt}-longer`, /a process has its cwd there/);
   });
+
+  it('calls lsof at most once across multiple worktrees, including when it fails', () => {
+    const repo = makeRepo();
+    const wts = ['one', 'two', 'three'].map((name) => addWorktree(repo, name));
+    const failLog = path.join(repo.root, 'lsof-fail.log');
+    const failing = fakes(repo, { git: `exec "${realGit}" "$@"`, lsof: `echo called >> "${failLog}"\nexit 1` });
+    const failed = apply(repo, [], { extraEnv: { PATH: failing } });
+    for (const wt of wts) assertStayed(failed, wt, /can't tell whether a process is using it/);
+    assert.equal(readFileSync(failLog, 'utf8').trim().split('\n').length, 1);
+
+    const wrongCwdLog = path.join(repo.root, 'lsof-wrong-cwd.log');
+    const wrongCwd = fakes(repo, {
+      git: `exec "${realGit}" "$@"`,
+      lsof: `echo called >> "${wrongCwdLog}"\necho 'n/some/other/folder'`,
+    });
+    const omitted = apply(repo, [], { extraEnv: { PATH: wrongCwd } });
+    for (const wt of wts) assertStayed(omitted, wt, /can't tell whether a process is using it/);
+    assert.equal(readFileSync(wrongCwdLog, 'utf8').trim().split('\n').length, 1);
+
+    const okLog = path.join(repo.root, 'lsof-ok.log');
+    const spy = fakes(repo, { lsof: `echo called >> "${okLog}"\nexec "${realLsof}" "$@"` });
+    const result = apply(repo, [], { extraEnv: { PATH: `${spy}:${env.PATH}` } });
+    for (const wt of wts) assertRemoved(result, wt);
+    assert.equal(readFileSync(okLog, 'utf8').trim().split('\n').length, 1);
+  });
 });
 
 describe('copying', () => {
@@ -962,6 +1004,7 @@ describe('copying', () => {
     assert.doesNotMatch(result.stdout, /^moved /m);
     assertFile(path.join(wt, 'a.txt'));
     assertFile(path.join(wt, 'report.md'));
+    assertFile(path.join(repo.notes, 'raced/a.txt'));
     assertFile(copy, 'different');
   });
 

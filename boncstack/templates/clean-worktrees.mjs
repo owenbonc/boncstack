@@ -74,19 +74,23 @@ function listWorktrees(cwd) {
     });
 }
 
+let cachedCwds;
 // Every cwd lsof can see, or null when it can't be trusted: a working lsof always sees this process's own.
 function processCwds() {
+  if (cachedCwds !== undefined) return cachedCwds;
   let output;
   try {
     output = execFileSync('lsof', ['-d', 'cwd', '-Fn'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
+    cachedCwds = null;
     return null;
   }
   const cwds = output
     .split('\n')
     .filter((line) => line.startsWith('n'))
     .map((line) => line.slice(1));
-  return cwds.includes(process.cwd()) ? cwds : null;
+  cachedCwds = cwds.includes(process.cwd()) ? cwds : null;
+  return cachedCwds;
 }
 
 const sameBytes = (a, b) => readFileSync(a).equals(readFileSync(b));
@@ -137,10 +141,13 @@ const REGENERABLE = new Set([
   '.DS_Store',
   'hook.cache.json',
   'next-env.d.ts',
+  '.resume-note',
 ]);
 const regenerable = (file) => REGENERABLE.has(path.basename(file)) || file.endsWith('.tsbuildinfo');
 const UNFINISHED = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'BISECT_LOG', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'sequencer', 'index.lock'];
 const gitPath = (wt, name) => path.resolve(wt.real, git(wt.real, 'rev-parse', '--git-path', name).trim());
+const reflog = (cwd, ...refs) => git(cwd, 'log', '-g', '--format=%H', ...refs).split('\n').filter(Boolean);
+let reached;
 
 function whatGoesOrThrowWhyItStays(wt) {
   if (wt.real === caller) throw new Error('it is the checkout this ran from');
@@ -159,9 +166,8 @@ function whatGoesOrThrowWhyItStays(wt) {
   if (existsSync(gitPath(wt, 'modules'))) throw new Error('it holds submodules, which git refuses to remove');
   // A branch's reflog outlives the worktree; its HEAD reflog and refs/worktree/*, which --all would count, don't.
   // shortcut: reflogs go on the command line, so past ARG_MAX git can't start and every worktree stays; use --stdin if that bites.
-  const reflog = (...refs) => git(wt.real, 'log', '-g', '--format=%H', ...refs).split('\n').filter(Boolean);
-  const reached = ['--branches', '--tags', '--remotes', ...reflog('--branches')];
-  const orphan = git(wt.real, 'rev-list', '--max-count=1', ...reflog('HEAD'), '--not', ...reached).trim();
+  reached ??= ['--branches', '--tags', '--remotes', ...reflog(callerDir, '--branches')];
+  const orphan = git(wt.real, 'rev-list', '--max-count=1', ...reflog(wt.real, 'HEAD'), '--not', ...reached).trim();
   if (orphan) throw new Error(`its HEAD reflog holds ${orphan.slice(0, 7)}, which no branch, tag or remote reaches`);
   const status = git(wt.real, 'status', '--porcelain', '-z', '--untracked-files=all')
     .split('\0')
@@ -181,7 +187,10 @@ function whatGoesOrThrowWhyItStays(wt) {
   const lost = dropped.find((file) => !regenerable(file) && !lstatSync(path.join(wt.real, file)).isSymbolicLink());
   if (lost) throw new Error(`ignored ${lost} is not regenerable`);
   for (const file of dropped) {
-    const dotGits = execFileSync('find', [path.resolve(wt.real, file), '-name', '.git', '-print0'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const dotGits = execFileSync('find', [path.resolve(wt.real, file), '-name', '.pnpm', '-prune', '-o', '-name', '.git', '-print0'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     const repo = dotGits.split('\0').find((dotGit) => dotGit && !going.has(path.dirname(dotGit)));
     if (repo) throw new Error(`ignored ${file} holds ${path.relative(wt.real, repo)}`);
   }
