@@ -12,9 +12,50 @@ Most agent setups lock rules, hooks, and session state to one tool. `boncstack` 
 - **Pause in one app, continue in another.** Repos share one `AGENTS.md` (with `CLAUDE.md` pointing to it via `@AGENTS.md`) and keep `RESUME-*.md` notes, briefs, and review reports outside any app's private session folder. Stop a build in Claude Code, say "continue" in Codex or Antigravity, and the next session rebuilds live state from git and GitHub and carries on with decisions and approvals intact.
 - **Consistent quality gates across different app capabilities.** When an app lacks a feature such as compaction hooks or live usage reporting, [`environment.md`](boncstack/environment.md) adjusts how the gate is met rather than dropping the gate.
 
+### Architecture and maintenance
+
+This first diagram shows the **system level** (how the skill repo stays provider-neutral, syncs into every app and project repo, and lets any app step in as the orchestrator). The second diagram under [Request workflow](#request-workflow) shows the **session level** (what that active orchestrator does for a single request from intake to merge).
+
+```mermaid
+flowchart TD
+    subgraph SkillRepo["One skill repo (owenbonc/boncstack)"]
+        CHANGE["Rule, adapter, or script PR (logged in DECISIONS.md)"]
+        CORE["Provider-neutral core rules (Strong, Standard, Light tiers)"]
+        APPS["Thin app adapters (Claude Code, Codex, Antigravity, other)"]
+        SCRIPTS["Shared safety scripts (guard, compact, merge-gate, secrets, queue)"]
+        CI["CI checks in tests/apps.test.mjs (neutrality and all 3 hook formats)"]
+        CHANGE --> CORE
+        CHANGE --> APPS
+        CHANGE --> SCRIPTS
+        CORE --> CI
+        APPS --> CI
+        SCRIPTS --> CI
+    end
+
+    CLONE["One local clone at ~/repos/boncstack (one git pull updates every app)"]
+    CI --> CLONE
+
+    subgraph ProjectRepo["Any project repo"]
+        ORCH["Active orchestrator (whichever app you open from symlinked skills)"]
+        SUBS["Subagents in isolated worktrees (mapped to that app's tier models)"]
+        STATE["Shared state outside app memory (AGENTS.md, SPEC.md, RESUME-*.md, git)"]
+        GUARD["Synced guardrails (scripts/, shared.sha256, and hooks for all 3 apps)"]
+        ORCH -->|"fans out"| SUBS
+        ORCH <-->|"reads and writes"| STATE
+        ORCH -->|"enforces"| GUARD
+        STATE -.->|"switch apps anytime and say continue"| ORCH
+    end
+
+    CLONE -->|"~/.claude/skills and ~/.agents/skills"| ORCH
+    CLONE -->|"sync-scripts.mjs --write"| GUARD
+    ORCH -.->|"upstream fixes"| CHANGE
+```
+
 ## How it works
 
-The skill sizes each request first, then picks a track:
+### Request workflow
+
+While the diagram above covers how `boncstack` itself is maintained and shared across apps, this diagram covers a single session inside a repo. The active orchestrator sizes each request first, picks a track, and drives it through checks, review, and merge.
 
 ```mermaid
 flowchart TD
