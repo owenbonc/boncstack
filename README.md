@@ -1,6 +1,16 @@
 # boncstack
 
-My default workflow for agentic coding projects, as one skill for Claude Code, Codex or any other agent. A second skill, [`icm-architect`](icm-architect/README.md), designs, audits or reorganizes a workspace so that its structure tells an agent what to read and when. A third, [`promo-video`](promo-video/SKILL.md), makes ads and walkthrough videos of my products. The `boncstack` skill makes the agent the orchestrator: it owns the spec, the contracts, the merges and the final verification, while subagents write most of the code and I make the decisions.
+My agent-agnostic workflow for agentic coding projects, built so Claude Code, Codex, Google Antigravity, or any other coding agent can work across the same repos as one coherent system. A second skill, [`icm-architect`](icm-architect/README.md), designs, audits, or reorganizes a workspace so its structure tells an agent what to read and when. A third, [`promo-video`](promo-video/SKILL.md), makes ads and walkthrough videos of my products. The `boncstack` skill turns whichever agent you open into the orchestrator. It owns the spec, the contracts, the merges, and the final verification, while subagents write most of the code and I make the decisions.
+
+## Agent-agnostic by design
+
+Most agent setups lock rules, hooks, and session state to one tool. `boncstack` keeps the workflow independent of any provider so you can run multiple subscriptions in parallel or switch apps mid-build without losing your guardrails or context.
+
+- **Provider-neutral core, checked in CI.** Every core rule file (`SKILL.md`, `phases.md`, `pausing.md`, `sleep-mode.md`, `hackathon.md`) uses abstract `Strong`, `Standard`, and `Light` tiers instead of model names or app-specific tools. [`tests/apps.test.mjs`](tests/apps.test.mjs) fails CI if a model name, app-only tool, or provider config path leaks outside `boncstack/apps/`.
+- **One thin adapter per harness.** [`boncstack/apps/`](boncstack/apps) ships adapters for Claude Code, Codex, and Google Antigravity, plus [`other.md`](boncstack/apps/other.md) as a template for adding another harness. Each adapter maps the same contract (model tiers, effort levels, subagent launch and isolation, hooks, skills, context, and usage limits) so changing an app means editing one file.
+- **Cross-app guardrails wired in one command.** Running `sync-scripts.mjs --write` installs the same shared safety scripts (`guard-main-checkout.mjs`, `compact-hooks.mjs`, `merge-gate.mjs`, `scan-secrets.sh`, `test-queue.py`) and merges native hook wiring for `.claude/settings.json`, `.codex/hooks.json`, and `.agents/hooks.json` together, handling each app's payload format and exit behavior transparently. CI tests all three hook integrations.
+- **Pause in one app, continue in another.** Repos share one `AGENTS.md` (with `CLAUDE.md` pointing to it via `@AGENTS.md`) and keep `RESUME-*.md` notes, briefs, and review reports outside any app's private session folder. Stop a build in Claude Code, say "continue" in Codex or Antigravity, and the next session rebuilds live state from git and GitHub and carries on with decisions and approvals intact.
+- **Consistent quality gates across different app capabilities.** When an app lacks a feature such as compaction hooks or live usage reporting, [`environment.md`](boncstack/environment.md) adjusts how the gate is met rather than dropping the gate.
 
 ## How it works
 
@@ -128,7 +138,7 @@ To add an app, answer the questions in `boncstack/apps/other.md` in a new file b
 
 ## Dependencies
 
-The skill calls other skills by name and expects them to be installed: `grilling`, `diagnosing-bugs`, `tdd` (mattpocock/skills); `ponytail` and `ponytail-review`; pstack's `poteto-mode` principles; `impeccable` and Emil Kowalski's UI skills for UI work; `thermo-nuclear-code-quality-review`; and the provider's API skill (`claude-api`, `openai-docs`). Comment Sicko and deslop are bundled in `templates/`.
+The skill calls other skills by name and expects them to be installed: `grilling`, `diagnosing-bugs`, `tdd` (mattpocock/skills); `ponytail` and `ponytail-review`; pstack's `poteto-mode` principles; `impeccable` and Emil Kowalski's UI skills for UI work; `thermo-nuclear-code-quality-review`; and the provider's API skill (`claude-api`, `openai-docs`, `gemini-api`). Comment Sicko and deslop are bundled in `templates/`.
 
 The plugins come from the marketplaces `DietrichGebert/ponytail`, `cursor/plugins` (pstack), `pbakaus/impeccable` and `mattpocock/skills`. For Emil's skills, run `npx skills@latest add emilkowalski/skills`. The thermo-nuclear review is the `cursor-team-kit/skills/thermo-nuclear-code-quality-review` folder of `cursor/plugins`, copied into your app's skills folder.
 
