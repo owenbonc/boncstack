@@ -926,6 +926,15 @@ describe('the process check', () => {
     for (const wt of wts) assertStayed(failed, wt, /can't tell whether a process is using it/);
     assert.equal(readFileSync(failLog, 'utf8').trim().split('\n').length, 1);
 
+    const wrongCwdLog = path.join(repo.root, 'lsof-wrong-cwd.log');
+    const wrongCwd = fakes(repo, {
+      git: `exec "${realGit}" "$@"`,
+      lsof: `echo called >> "${wrongCwdLog}"\necho 'n/some/other/folder'`,
+    });
+    const omitted = apply(repo, [], { extraEnv: { PATH: wrongCwd } });
+    for (const wt of wts) assertStayed(omitted, wt, /can't tell whether a process is using it/);
+    assert.equal(readFileSync(wrongCwdLog, 'utf8').trim().split('\n').length, 1);
+
     const okLog = path.join(repo.root, 'lsof-ok.log');
     const spy = fakes(repo, { lsof: `echo called >> "${okLog}"\nexec "${realLsof}" "$@"` });
     const result = apply(repo, [], { extraEnv: { PATH: `${spy}:${env.PATH}` } });
@@ -995,6 +1004,7 @@ describe('copying', () => {
     assert.doesNotMatch(result.stdout, /^moved /m);
     assertFile(path.join(wt, 'a.txt'));
     assertFile(path.join(wt, 'report.md'));
+    assertFile(path.join(repo.notes, 'raced/a.txt'));
     assertFile(copy, 'different');
   });
 
