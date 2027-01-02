@@ -15,12 +15,13 @@ References: Notion's [What is Notion?](https://www.youtube.com/watch?v=3HLMH9t1Q
 
 ## Motion
 
-- One move at a time: fade, then reshape, then the next thing in.
-- A card fills from top to bottom: heading, rows, then the caption under it.
+- Give the eye one move to follow. Go straight to the final position. Pieces that belong together travel and settle together.
+- When a card changes purpose, fade out its contents, resize the empty card, then bring in the new heading and rows from the top down. Hide any camera repositioning during the resize.
+- Keep something meaningful in view throughout. Change the caption while the old content is still visible. Let the new line follow the card as it grows and stay readable until the new content lands.
 - Key words of a sentence are pieces of the app, and each opens into the next scene.
 - A typing caret blinks whenever it is idle.
 - Where the product takes several formats, the names turn like a wheel, top to bottom, three at most. Only the one in front shows at rest.
-- Something leaving goes out whole. A sentence loses its last block in one drop, not letter by letter.
+- Drop a departing block of text in one piece. When an edit is the joke, show the edit. Draw a rounded stroke through just the letters that change, hold briefly, then delete them. Use the app's gradient if it has one, thick enough to notice while the word stays legible.
 
 ## Scenes in the app
 
@@ -47,16 +48,18 @@ References: Notion's [What is Notion?](https://www.youtube.com/watch?v=3HLMH9t1Q
 ## Ending
 
 - The opening sentence comes back with two or three reasons, then drops to the name alone.
-- The name slides to the center once and stays at that height. The logo appears to its left and nudges it over. The tagline comes in under both.
+- Center the name and logo as a pair. Slide the name straight to its final spot as the logo fades in beside it. Bring the tagline in underneath once both settle.
 - Then a separate page with one call to action and its address, pressed on the music's last note.
 - Something new arrives on each of the music's last hits, so no picture sits waiting for the music to end. An honest status note ("Alpha. An early version.") sits small at the bottom right.
 
 ## Sound
 
-- A real recording that suits the product, edited to the film. Jazzy and relaxed so far. Offer two or three links with their licenses for Owen to listen to, since you can't hear them. Download one only after a yes.
-- One continuous piece: no abrupt cuts. One muffled moment at most, saved for the turning point.
-- The end is a finale: a gradual slowdown and a last hit that rings out.
-- Clicks only where a button is pressed. Few other effects, all quiet.
+- Prefer a real recording that suits the product. Start with warm, upbeat jazz. Listen for playful exchanges between piano, brass, bass and percussion, with natural changes in the arrangement. Avoid an ominous or overly sparse sound.
+- Give the opening a deliberate rhythm. A few bass hits or keystrokes can lead into the band. Starting halfway through a phrase sounds like the viewer arrived late.
+- Study how Notion Notetaker times musical accents to actions. Let a phrase answer a click, or land a sequence of movements on a drum fill. Vary the treatment and let routine actions pass on the beat.
+- Keep the groove going. Save the one substantial pullback, if any, for the turning point. Repeated dips or gaps make the music sound like it keeps stopping.
+- Keep the music just behind the typing, clicks and other tactile sounds. Click only on a real press. Give the main reveal a little more weight than the other effects.
+- Let the ending slow gradually and the final hit ring out.
 
 ## Walkthrough
 

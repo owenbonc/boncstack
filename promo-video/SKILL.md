@@ -19,12 +19,14 @@ The film is made with HyperFrames. From the `hyperframes` skill, follow its Cont
 
 Wording, scenes, story order, music and the end card are Owen's picks. For each, describe how it would look on screen, give two or three options with one recommended, and wait for the pick. At most three picks a message, the ones everything else depends on first. Phrases Owen offers are placeholders to improve on, so offer something better beside them.
 
+When sourcing music, include links and licenses with the options. Download only with Owen’s approval.
+
 What Owen says decides what you do:
 
 | Owen says | You do |
 |---|---|
 | An exact change ("remove the title bar") | Build it |
-| Something looks or runs wrong ("the caption shows before the heading") | Fix it everywhere it happens |
+| Something looks or runs wrong ("the caption disappears while the card grows") | Fix it everywhere it happens |
 | A comment or question about what the film says ("it doesn't say why we lock it", "is this really needed?") | Answer it, propose, wait |
 | "Would X be too much?" | Give a straight opinion and a recommendation, wait |
 
@@ -33,12 +35,14 @@ What Owen says decides what you do:
 1. **Learn the product.** Run the real app and read its spec or README. Done when every claim, number, file type and button you might show has a source you checked.
 2. **Settle the choices.** First the selling point, the opening and the order of the story; then every on-screen line word for word, with the comparison and the ending; then the music. Done when Owen has said yes to every line and the order.
 3. **Storyboard.** For an ad, write what was agreed into `STORYBOARD.md` beside the film, one row per scene: time, picture, words. It needs no second yes. For a walkthrough, make a page with a picture per scene and wait for Owen's approval.
-4. **Cut the music, then build to it.** Scenes change on its beats. Look at stills of every scene you touch before rendering.
-5. **Render and check** with `scripts/render.sh`, giving it the mix too once there is sound. Done when it exits without a FAIL and you have looked at the whole contact sheet.
-6. **Send the video file** in the chat, or open it if the app can't. Say what changed and at what time in the finished video, what got shorter to make room, and that you can't hear the sound. Nothing is committed, published or posted without Owen's yes.
+4. **Cut the music, then build to it.** Time key actions to musical accents. For a new creative direction, show a short demo with the opening and a couple of representative interactions. Wait for Owen’s pick before applying it throughout. Look at stills of every scene you touch before rendering.
+5. **Check the export.** For a full render, use `scripts/render.sh` with the mix once there is sound. Check for a clean exit, no FAIL and inspect the whole contact sheet. For a short preview or an edit that copies a stream, use the [targeted checks](build.md#check-a-targeted-edit) on the delivered file.
+6. **Send the video file** in the chat, or open it if the app can't. Give the timestamps of the changes and say what got shorter to make room. Say which checks you couldn’t do. Nothing is committed, published or posted without Owen's yes.
 
 ## Feedback
 
+- For a single animation change, send a short preview with the lead-in and landing alongside the full revised film. Keep a requested demo separate until Owen approves it.
+- Preserve everything outside the requested edit. For a sound-only change, keep the approved picture and timing exactly as they are.
 - A fix is a rule. Look for the same problem in every other scene, fix the clear cases and name any you left and why.
 - A change that takes time has to give it back somewhere. Say which scenes paid.
 - When a change alters size or position, rebalance what sits next to it (logo, tagline, button).
